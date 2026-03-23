@@ -1,0 +1,208 @@
+---
+title: 'Update documento'
+description: 'Update the campos and/or status of a documento. Only documents in borrador status can be edited.'
+---
+
+## PUT /documentos/:id
+
+<Note>
+This endpoint requires no authentication.
+</Note>
+
+Updates a documento's `campos` and/or `status`. After merging the campos, `contenidoFinal` is re-interpolated from the latest machote template text.
+
+<Warning>
+Only documents with status `borrador` can be edited. Attempting to update a document with status `final` or `cancelado` returns a `400` error.
+</Warning>
+
+## Path parameters
+
+<ParamField path="id" type="string" required>
+  The MongoDB ObjectId of the documento to update.
+</ParamField>
+
+## Request body
+
+<ParamField body="campos" type="object">
+  Fields to update. These are **merged** with the existing `campos` — existing keys not present in this object are preserved. To clear a key, explicitly pass it with an empty string.
+</ParamField>
+
+<ParamField body="status" type="string">
+  New status. Must be `borrador` or `final` if provided. Omit to keep the current status.
+</ParamField>
+
+<ParamField body="actor" type="object" default="{}">
+  Audit information about the user performing the action.
+
+  <Expandable title="actor properties">
+    <ParamField body="userId" type="string">
+      User ID. Also accepted as `uid`.
+    </ParamField>
+    <ParamField body="name" type="string">
+      Display name of the user.
+    </ParamField>
+    <ParamField body="email" type="string">
+      Email address of the user.
+    </ParamField>
+    <ParamField body="role" type="string">
+      Role of the user. Also accepted as `rol`.
+    </ParamField>
+  </Expandable>
+</ParamField>
+
+## Campos merge behavior
+
+The update uses a shallow merge strategy:
+
+```
+nextCampos = { ...current.campos, ...body.campos }
+```
+
+For example, if the document currently has:
+```json
+{ "nombre": "Juan García", "folio_solicitud": "SOL-2026-001", "area_nombre": "Recursos Humanos" }
+```
+
+And you send:
+```json
+{ "campos": { "nombre": "María Pérez" } }
+```
+
+The result is:
+```json
+{ "nombre": "María Pérez", "folio_solicitud": "SOL-2026-001", "area_nombre": "Recursos Humanos" }
+```
+
+## contenidoFinal re-interpolation
+
+After merging campos, `contenidoFinal` is re-computed by interpolating the **current machote text** (fetched fresh from the database) with the merged campos. If the machote no longer exists, the existing `contenidoFinal` is preserved unchanged.
+
+## Response
+
+<ResponseField name="message" type="string">
+  Always `"Documento actualizado"` on success.
+</ResponseField>
+
+<ResponseField name="data" type="object">
+  The updated documento object.
+
+  <Expandable title="documento properties">
+    <ResponseField name="_id" type="string">MongoDB ObjectId of the documento.</ResponseField>
+    <ResponseField name="machoteId" type="string">ObjectId of the parent machote.</ResponseField>
+    <ResponseField name="machoteTitle" type="string">Machote title (unchanged by update).</ResponseField>
+    <ResponseField name="areaKey" type="string">Area key (unchanged by update).</ResponseField>
+    <ResponseField name="area" type="string">Area display name (unchanged by update).</ResponseField>
+    <ResponseField name="folio" type="string">Folio (unchanged by update).</ResponseField>
+    <ResponseField name="campos" type="object">Merged campos map after the update.</ResponseField>
+    <ResponseField name="contenidoFinal" type="string">Re-interpolated document text.</ResponseField>
+    <ResponseField name="status" type="string">Updated status.</ResponseField>
+    <ResponseField name="updatedBy" type="object">Normalized actor from this request.</ResponseField>
+    <ResponseField name="updatedAt" type="string">ISO timestamp of this update.</ResponseField>
+  </Expandable>
+</ResponseField>
+
+## Error responses
+
+| Status | Error message | Description |
+|--------|---------------|-------------|
+| `400`  | `ID inválido` | The provided `:id` is not a valid MongoDB ObjectId. |
+| `404`  | `Documento no encontrado` | No documento exists with the given ID. |
+| `400`  | `El documento no se puede editar porque su status es "<status>"` | The documento is not in `borrador` status. The actual current status is interpolated into the message. |
+| `400`  | `status debe ser borrador o final` | A `status` value was supplied but it is not `borrador` or `final`. |
+| `500`  | `Error interno` | Internal server error. |
+
+<Info>
+The edit-lock error message includes the current status verbatim. For example, if the document is `final`, the error will read: `El documento no se puede editar porque su status es "final"`.
+</Info>
+
+<RequestExample>
+
+```bash Update campos and promote to final
+curl --request PUT \
+  --url 'http://localhost:5055/documentos/665f1a2b3c4d5e6f7a8b9c0d' \
+  --header 'Content-Type: application/json' \
+  --data '{
+  "campos": {
+    "nombre": "María Pérez"
+  },
+  "status": "final",
+  "actor": {
+    "userId": "usr_abc123",
+    "name": "Ana López",
+    "email": "ana.lopez@example.com",
+    "role": "capturista"
+  }
+}'
+```
+
+```bash Update campos only (keep status)
+curl --request PUT \
+  --url 'http://localhost:5055/documentos/665f1a2b3c4d5e6f7a8b9c0d' \
+  --header 'Content-Type: application/json' \
+  --data '{
+  "campos": {
+    "area_nombre": "Finanzas"
+  }
+}'
+```
+
+</RequestExample>
+
+<ResponseExample>
+
+```json 200
+{
+  "message": "Documento actualizado",
+  "data": {
+    "_id": "665f1a2b3c4d5e6f7a8b9c0d",
+    "machoteId": "665e0a1b2c3d4e5f6a7b8c9d",
+    "machoteTitle": "Notificación de aprobación",
+    "areaKey": "RRHH",
+    "area": "Recursos Humanos",
+    "folio": "RRHH-2026-0042",
+    "campos": {
+      "nombre": "María Pérez",
+      "folio_solicitud": "SOL-2026-001",
+      "area_nombre": "Recursos Humanos"
+    },
+    "contenidoFinal": "Estimado María Pérez, le informamos que su solicitud SOL-2026-001 ha sido aprobada por el área de Recursos Humanos.",
+    "letterheadRef": {
+      "id": "664a1b2c3d4e5f6a7b8c9d0e",
+      "areaId": "area-rrhh-001",
+      "nombre": "Membrete RRHH"
+    },
+    "letterheadUrl": "https://storage.example.com/letterheads/rrhh.png",
+    "status": "final",
+    "createdBy": {
+      "userId": "usr_abc123",
+      "name": "Ana López",
+      "email": "ana.lopez@example.com",
+      "role": "capturista"
+    },
+    "updatedBy": {
+      "userId": "usr_abc123",
+      "name": "Ana López",
+      "email": "ana.lopez@example.com",
+      "role": "capturista"
+    },
+    "canceladoPor": {},
+    "fechaCancelado": null,
+    "createdAt": "2026-03-23T10:15:00.000Z",
+    "updatedAt": "2026-03-23T11:45:00.000Z"
+  }
+}
+```
+
+```json 400 — documento not editable
+{
+  "error": "El documento no se puede editar porque su status es \"final\""
+}
+```
+
+```json 404
+{
+  "error": "Documento no encontrado"
+}
+```
+
+</ResponseExample>

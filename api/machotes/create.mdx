@@ -1,0 +1,177 @@
+---
+title: Create Template
+description: Create a new machote (template) in the system.
+---
+
+# POST /machotes
+
+<Info>
+This endpoint also responds to `POST /templates` as an exact alias.
+</Info>
+
+**No authentication required.** This endpoint does not use `authMiddleware`.
+
+---
+
+## Request Body
+
+<ParamField body="title" type="string" required>
+  Template title. Must be a non-empty string after trimming.
+</ParamField>
+
+<ParamField body="areaKey" type="string" required>
+  Short area identifier (e.g. `"RRHH"`). Must be a non-empty string after trimming.
+</ParamField>
+
+<ParamField body="area" type="string">
+  Human-readable area name. Defaults to `""`.
+</ParamField>
+
+<ParamField body="status" type="string">
+  Initial status of the machote. One of `"draft"`, `"active"`, or `"inactive"`. Defaults to `"active"`.
+
+  When `"inactive"` is provided, `deactivatedBy` is set to the provided `actor` and `fechaBaja` is set to the current timestamp.
+</ParamField>
+
+<ParamField body="content" type="object">
+  Template content. All sub-fields are optional.
+
+  <Expandable title="content fields">
+    <ParamField body="content.text" type="string">
+      Plain-text body. **Primary source.** If non-empty after trimming, it is used as-is.
+    </ParamField>
+    <ParamField body="content.html" type="string">
+      HTML body. Used only when `content.text` is empty or absent. Converted to plain text via an internal `htmlToPlainText()` function that strips tags and decodes HTML entities.
+    </ParamField>
+    <ParamField body="content.json" type="any">
+      Ignored on create. Always stored as `null`.
+    </ParamField>
+  </Expandable>
+</ParamField>
+
+<ParamField body="actor" type="object">
+  Audit information about who is performing the action.
+
+  <Expandable title="actor fields">
+    <ParamField body="actor.userId" type="string">User ID. Also accepted as `actor.uid`.</ParamField>
+    <ParamField body="actor.name" type="string">Full name of the actor.</ParamField>
+    <ParamField body="actor.email" type="string">Email of the actor.</ParamField>
+    <ParamField body="actor.role" type="string">Role of the actor. Also accepted as `actor.rol`.</ParamField>
+  </Expandable>
+</ParamField>
+
+<ParamField body="letterheadRef" type="object">
+  Reference to an associated letterhead document.
+
+  <Expandable title="letterheadRef fields">
+    <ParamField body="letterheadRef.id" type="string">Letterhead document ID. Also accepted as `letterheadRef._id`.</ParamField>
+    <ParamField body="letterheadRef.areaId" type="string">Area ID linked to the letterhead.</ParamField>
+    <ParamField body="letterheadRef.nombre" type="string">Letterhead display name.</ParamField>
+  </Expandable>
+</ParamField>
+
+<ParamField body="letterheadUrl" type="string">
+  Direct URL to the letterhead image or PDF.
+</ParamField>
+
+---
+
+## Content Resolution
+
+<Note>
+The stored `content.text` is resolved in this order:
+1. Use `content.text` if non-empty after trimming.
+2. Otherwise convert `content.html` to plain text using `htmlToPlainText()`.
+3. Otherwise store an empty string.
+
+Regardless of input, `content.html` is always stored as `""` and `content.json` is always stored as `null`.
+</Note>
+
+---
+
+## Response
+
+Returns `201 Created` on success.
+
+<ResponseField name="message" type="string">
+  `"Machote creado"`
+</ResponseField>
+
+<ResponseField name="data" type="object">
+  The newly created machote document including all audit fields and timestamps.
+</ResponseField>
+
+---
+
+## Error Responses
+
+| Status | `error` message |
+|--------|-----------------|
+| `400`  | `title es requerido` |
+| `400`  | `areaKey es requerido` |
+| `500`  | `Error interno` |
+
+---
+
+## Example Request
+
+```bash
+curl -X POST "https://api.example.com/machotes" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "title": "Carta de Recomendación",
+    "areaKey": "RRHH",
+    "area": "Recursos Humanos",
+    "status": "active",
+    "content": {
+      "text": "A quien corresponda, me es grato recomendar a [NOMBRE]..."
+    },
+    "actor": {
+      "userId": "u_001",
+      "name": "Ana Gómez",
+      "email": "ana@example.com",
+      "role": "editor"
+    },
+    "letterheadRef": {
+      "id": "lh_001",
+      "areaId": "area_rrhh",
+      "nombre": "Hoja Membretada RRHH"
+    },
+    "letterheadUrl": "https://cdn.example.com/letterheads/rrhh.pdf"
+  }'
+```
+
+## Example Response
+
+```json
+{
+  "message": "Machote creado",
+  "data": {
+    "_id": "664b2a3f9c1d5e0023cd5678",
+    "title": "Carta de Recomendación",
+    "areaKey": "RRHH",
+    "area": "Recursos Humanos",
+    "status": "active",
+    "content": {
+      "text": "A quien corresponda, me es grato recomendar a [NOMBRE]...",
+      "html": "",
+      "json": null
+    },
+    "letterheadRef": {
+      "id": "lh_001",
+      "areaId": "area_rrhh",
+      "nombre": "Hoja Membretada RRHH"
+    },
+    "letterheadUrl": "https://cdn.example.com/letterheads/rrhh.pdf",
+    "createdBy": { "userId": "u_001", "name": "Ana Gómez", "email": "ana@example.com", "role": "editor" },
+    "updatedBy": { "userId": "u_001", "name": "Ana Gómez", "email": "ana@example.com", "role": "editor" },
+    "deactivatedBy": { "userId": "", "name": "", "email": "", "role": "" },
+    "reactivatedBy": { "userId": "", "name": "", "email": "", "role": "" },
+    "fechaBaja": null,
+    "fechaAlta": null,
+    "createdAt": "2024-06-15T08:00:00.000Z",
+    "updatedAt": "2024-06-15T08:00:00.000Z",
+    "__v": 0
+  }
+}
+```

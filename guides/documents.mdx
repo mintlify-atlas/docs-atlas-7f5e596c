@@ -1,0 +1,176 @@
+---
+title: Documents (Documentos)
+description: Create, edit, and manage documents generated from machote templates in the Machotes Guardado API.
+---
+
+A **documento** is an instance of a machote (template) with specific field values filled in. When you create a document, the API interpolates your `campos` into the template's `content.text`, assigns a unique folio, and stores the result as `contenidoFinal`.
+
+Unlike templates, all document endpoints are **public** — no `Authorization` header is required.
+
+## Status Lifecycle
+
+Documents move through three statuses:
+
+<Steps>
+  <Step title="borrador (draft)">
+    The default status on creation. The document can still be edited — `campos` can be updated and the status can be promoted to `final`.
+  </Step>
+  <Step title="final">
+    The document is finalized. No further edits are allowed.
+  </Step>
+  <Step title="cancelado (cancelled)">
+    The document has been soft-deleted via `DELETE /documentos/:id`. No further edits are allowed.
+  </Step>
+</Steps>
+
+<Warning>
+  Documents with status `"final"` or `"cancelado"` **cannot be edited**. Any `PUT` request to such a document returns:
+  ```json
+  { "error": "El documento no se puede editar porque su status es \"final\"" }
+  ```
+</Warning>
+
+## campos — Field Values
+
+`campos` is a free-form JSON object that maps placeholder keys (as defined in the template text) to their values:
+
+```json
+{
+  "nombre": "Juan Pérez",
+  "ciudad": "Monterrey",
+  "fecha": "23 de marzo de 2026",
+  "dias": "5"
+}
+```
+
+These values are interpolated into the template text using the `[placeholder]` convention. Keys with no matching value in `campos` are left as-is in `contenidoFinal`.
+
+On `PUT`, `campos` is **merged** with the existing stored `campos` — you only need to send the fields you want to change.
+
+## Creating a Document
+
+To create a document you need a valid, **active** `machoteId`. The API automatically:
+
+1. Looks up the machote and validates it is not `inactive`.
+2. Generates a folio (see [Folio Generation](/guides/folio-generation)).
+3. Interpolates `campos` into the template's `content.text`.
+4. Copies `letterheadRef` and `letterheadUrl` from the machote.
+
+```bash
+curl -X POST https://api.example.com/documentos \
+  -H "Content-Type: application/json" \
+  -d '{
+    "machoteId": "64f1a2b3c4d5e6f7a8b9c0d1",
+    "campos": {
+      "nombre": "Juan Pérez",
+      "ciudad": "Monterrey",
+      "fecha": "23 de marzo de 2026",
+      "dias": "5"
+    },
+    "status": "borrador",
+    "actor": { "userId": "user-042", "name": "María López" }
+  }'
+```
+
+**Required body fields:** `machoteId`
+
+**Optional body fields:**
+
+| Field      | Default      | Notes |
+|------------|--------------|-------|
+| `campos`   | `{}`         | Field values for placeholder interpolation. |
+| `status`   | `"borrador"` | Must be `"borrador"` or `"final"`. |
+| `actor`    | `{}`         | Audit info for the creating user. |
+
+Returns `201` with the created document, including the generated `folio` and `contenidoFinal`.
+
+## Full Lifecycle — curl Examples
+
+<Steps>
+  <Step title="Create a draft document">
+    ```bash
+    curl -X POST https://api.example.com/documentos \
+      -H "Content-Type: application/json" \
+      -d '{
+        "machoteId": "64f1a2b3c4d5e6f7a8b9c0d1",
+        "campos": { "nombre": "Juan Pérez", "ciudad": "Monterrey" },
+        "status": "borrador",
+        "actor": { "userId": "user-042", "name": "María López" }
+      }'
+    ```
+  </Step>
+
+  <Step title="Update campos and promote to final">
+    ```bash
+    curl -X PUT https://api.example.com/documentos/64f9a0b1c2d3e4f5a6b7c8d9 \
+      -H "Content-Type: application/json" \
+      -d '{
+        "campos": { "fecha": "24 de marzo de 2026", "dias": "5" },
+        "status": "final",
+        "actor": { "userId": "user-042", "name": "María López" }
+      }'
+    ```
+
+    Merges the new `campos` with the existing ones, re-interpolates the full template text, and updates `contenidoFinal`.
+  </Step>
+
+  <Step title="List documents">
+    ```bash
+    # Paginated list (cancelado excluded by default)
+    curl "https://api.example.com/documentos?areaKey=RRHH&page=1&limit=20"
+
+    # Filter by machote and status
+    curl "https://api.example.com/documentos?machoteId=64f1a2b3c4d5e6f7a8b9c0d1&status=final"
+
+    # Search by folio string
+    curl "https://api.example.com/documentos?term=RRHH-2026"
+    ```
+  </Step>
+
+  <Step title="Get a single document">
+    ```bash
+    curl https://api.example.com/documentos/64f9a0b1c2d3e4f5a6b7c8d9
+    ```
+  </Step>
+
+  <Step title="Cancel (soft delete) a document">
+    ```bash
+    curl -X DELETE https://api.example.com/documentos/64f9a0b1c2d3e4f5a6b7c8d9 \
+      -H "Content-Type: application/json" \
+      -d '{ "actor": { "userId": "user-042", "name": "María López" } }'
+    ```
+
+    Sets `status` to `"cancelado"` and records `fechaCancelado` and `canceladoPor`. Idempotent — cancelling an already-cancelled document returns `200` with the message `"Documento ya estaba cancelado"`.
+  </Step>
+</Steps>
+
+## Listing and Pagination
+
+`GET /documentos` supports the following query parameters:
+
+| Parameter   | Type     | Default | Notes |
+|-------------|----------|---------|-------|
+| `machoteId` | `string` | —       | Filter by source template (must be a valid ObjectId). |
+| `areaKey`   | `string` | —       | Filter by area key. |
+| `status`    | `string` | —       | Filter by status. If omitted, `cancelado` documents are excluded. |
+| `term`      | `string` | —       | Case-insensitive regex search on the `folio` field. |
+| `page`      | `number` | `1`     | Page number (1-indexed). |
+| `limit`     | `number` | `20`    | Results per page. Maximum is `100`. |
+
+The response includes a `pagination` object:
+
+```json
+{
+  "items": [...],
+  "pagination": {
+    "total": 142,
+    "page": 1,
+    "limit": 20,
+    "pages": 8
+  }
+}
+```
+
+<Note>
+  Results are sorted by `createdAt` descending — newest documents appear first.
+</Note>

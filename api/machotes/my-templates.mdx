@@ -1,0 +1,102 @@
+---
+title: My Templates
+description: Retrieve machotes created by the authenticated user, optionally filtered by area and status.
+---
+
+# GET /machotes/mis-machotes
+
+<Info>
+This endpoint also responds to `GET /templates/mis-machotes` as an exact alias.
+</Info>
+
+**Authentication required.** The request must include a valid Bearer JWT token.
+
+---
+
+## Query Parameters
+
+<ParamField query="term" type="string">
+  Filter results by title using a case-insensitive regular expression match.
+</ParamField>
+
+<ParamField query="includeInactive" type="string">
+  When set to `"true"`, includes machotes with `status: "inactive"` in the results. Defaults to `"false"`.
+</ParamField>
+
+---
+
+## Authorization Logic
+
+<Note>
+`uid` must be present in the JWT payload. If it is missing the request is rejected with `403` even before the area check.
+</Note>
+
+- **Admin** (`rol: "administrador"` or `rol: "ADMIN"`): sees all machotes from all areas (no `uid` filter is applied).
+- **Non-admin**: results are filtered to machotes where `createdBy.userId` equals the authenticated user's `uid` **and** whose `area` is in the user's `areas` claim.
+
+<Warning>
+Non-admin users with an empty `areas` array in their token are rejected with `403`.
+</Warning>
+
+---
+
+## Response
+
+Returns an object with an `items` array sorted by `updatedAt` descending.
+
+<ResponseField name="items" type="array">
+  Array of machote objects. See [List Templates](/api/machotes/list) for the full field reference.
+</ResponseField>
+
+---
+
+## Error Responses
+
+| Status | `error` message |
+|--------|-----------------|
+| `401`  | `Falta token Bearer` |
+| `401`  | `Token inválido: uid no disponible` |
+| `401`  | `Token inválido o expirado` |
+| `403`  | `El usuario autenticado no es válido` |
+| `403`  | `El usuario no tiene áreas permitidas` |
+| `500`  | `Error interno` |
+
+---
+
+## Example Request
+
+```bash
+curl -X GET "https://api.example.com/machotes/mis-machotes?includeInactive=false" \
+  -H "Authorization: Bearer <JWT_TOKEN>"
+```
+
+## Example Response
+
+```json
+{
+  "items": [
+    {
+      "_id": "664a1f2e8b3c4d0012ab5678",
+      "title": "Oficio de Solicitud de Vacaciones",
+      "areaKey": "RRHH",
+      "area": "Recursos Humanos",
+      "status": "active",
+      "content": {
+        "text": "Por este medio solicito el uso de mis días de vacaciones correspondientes...",
+        "html": "",
+        "json": null
+      },
+      "letterheadRef": { "id": "", "areaId": "", "nombre": "" },
+      "letterheadUrl": "",
+      "createdBy": { "userId": "u_042", "name": "Carlos Ruiz", "email": "carlos@example.com", "role": "editor" },
+      "updatedBy": { "userId": "u_042", "name": "Carlos Ruiz", "email": "carlos@example.com", "role": "editor" },
+      "deactivatedBy": { "userId": "", "name": "", "email": "", "role": "" },
+      "reactivatedBy": { "userId": "", "name": "", "email": "", "role": "" },
+      "fechaBaja": null,
+      "fechaAlta": null,
+      "createdAt": "2024-04-10T09:15:00.000Z",
+      "updatedAt": "2024-05-28T11:00:00.000Z"
+    }
+  ]
+}
+```

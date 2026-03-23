@@ -1,0 +1,66 @@
+---
+title: 'Health check'
+description: 'Verify that the Machotes Guardado service is running and accepting connections.'
+---
+
+## `GET /health`
+
+Returns a static JSON response confirming the service process is alive. No authentication is required.
+
+<Note>
+  This endpoint only confirms the HTTP server is up. It does not check database connectivity.
+</Note>
+
+## Source
+
+The handler is a single line in `server.js`:
+
+```javascript server.js
+app.get("/health", (req, res) => res.json({ ok: true }));
+```
+
+## Request
+
+No headers, query parameters, or request body are needed.
+
+<CodeGroup>
+
+```bash curl
+curl http://localhost:5055/health
+```
+
+```bash curl (custom port)
+curl http://localhost:8080/health
+```
+
+</CodeGroup>
+
+## Response
+
+**Status:** `200 OK`
+
+```json
+{ "ok": true }
+```
+
+<ResponseField name="ok" type="boolean" required>
+  Always `true` when the service is running.
+</ResponseField>
+
+## Use cases
+
+<CardGroup cols={3}>
+  <Card title="Uptime monitoring" icon="heart-pulse">
+    Poll this endpoint from monitoring tools such as UptimeRobot or Datadog to detect outages.
+  </Card>
+  <Card title="Load balancer probe" icon="server">
+    Configure your load balancer health check to hit `GET /health`. Remove the instance from rotation when it stops returning `200`.
+  </Card>
+  <Card title="Deployment readiness" icon="circle-check">
+    Run a `curl` probe in your CI/CD pipeline after deploying to confirm the container accepted the first connection before routing traffic.
+  </Card>
+</CardGroup>
+
+<Tip>
+  Because this endpoint requires no authentication and has negligible overhead, it is safe to poll at high frequency (e.g., every 5–10 seconds) from infrastructure tooling.
+</Tip>

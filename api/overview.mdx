@@ -1,0 +1,179 @@
+---
+title: 'API overview'
+description: 'Base URL, authentication, request/response conventions, error codes, and a full endpoint reference for the Machotes Guardado API.'
+---
+
+## Base URL
+
+The service runs on port `5055` by default. Override it with the `PORT` environment variable.
+
+```
+http://localhost:5055
+```
+
+<Info>
+  Set the `PORT` environment variable before starting the server to bind on a different port. Example: `PORT=8080 node server.js`
+</Info>
+
+## CORS
+
+Cross-origin requests are allowed from all origins (`*`) by default. Restrict the allowed origin by setting the `CORS_ORIGIN` environment variable.
+
+```bash
+CORS_ORIGIN=https://app.example.com node server.js
+```
+
+## Rate limiting
+
+No rate limiting is implemented. All endpoints are unbounded.
+
+## Request and response format
+
+All request bodies must be JSON. All responses are JSON. Set the `Content-Type` header when sending a body.
+
+```bash
+Content-Type: application/json
+```
+
+The request body size limit is **10 MB**.
+
+## Authentication
+
+Protected endpoints require a Bearer JWT in the `Authorization` header.
+
+```bash
+Authorization: Bearer <token>
+```
+
+### JWT payload requirements
+
+The token must be signed with the `JWT_SECRET` environment variable. The payload must contain:
+
+| Field   | Type     | Description                                          |
+| ------- | -------- | ---------------------------------------------------- |
+| `uid`   | `string` | User identifier. Must be a non-empty string.         |
+| `rol`   | `string` | User role. See admin roles below.                    |
+| `areas` | `string[]` | List of area keys the user has access to.          |
+
+### Admin roles
+
+A user is treated as a super-admin if either condition is met:
+
+- `rol` equals `"administrador"` (case-insensitive, compared as lowercase)
+- `rol` equals `"ADMIN"` (exact uppercase match)
+
+<Note>
+  Super-admins bypass area filtering and can access all templates regardless of their `areas` array.
+</Note>
+
+### Example authenticated request
+
+```bash
+curl http://localhost:5055/machotes \
+  -H "Authorization: Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9..."
+```
+
+### Authentication errors
+
+| Condition                          | Status | Response body                                       |
+| ---------------------------------- | ------ | --------------------------------------------------- |
+| Missing or non-Bearer token        | `401`  | `{ "error": "Falta token Bearer" }`                 |
+| Token invalid or expired           | `401`  | `{ "error": "Token inválido o expirado" }`           |
+| Token valid but `uid` is empty     | `401`  | `{ "error": "Token inválido: uid no disponible" }` |
+| User has no areas assigned         | `403`  | `{ "error": "El usuario no tiene áreas permitidas" }` |
+
+## Error responses
+
+All error responses follow one of two shapes:
+
+```json
+{ "error": "Human-readable message" }
+```
+
+```json
+{ "error": "Human-readable message", "details": "Raw error detail" }
+```
+
+`details` is included on `500` responses and contains the underlying exception message.
+
+### HTTP status codes
+
+| Code  | Meaning        | When it occurs                                                     |
+| ----- | -------------- | ------------------------------------------------------------------ |
+| `200` | OK             | Successful read or update.                                         |
+| `201` | Created        | Successful creation of a template or document.                     |
+| `400` | Bad Request    | Invalid MongoDB ObjectId, missing required fields, invalid status. |
+| `401` | Unauthorized   | Missing, invalid, or expired JWT.                                  |
+| `403` | Forbidden      | Authenticated user has no areas assigned.                          |
+| `404` | Not Found      | Requested resource does not exist.                                 |
+| `409` | Conflict       | Duplicate folio when creating a document.                          |
+| `500` | Internal Error | Unhandled server exception. Includes `details` field.              |
+
+## Endpoints
+
+<Note>
+  All `/machotes` routes have exact `/templates` aliases. Both paths behave identically and share the same handler code.
+</Note>
+
+### Templates (machotes)
+
+| Method   | Path                          | Auth required | Description                                              |
+| -------- | ----------------------------- | ------------- | -------------------------------------------------------- |
+| `GET`    | `/machotes`                   | Yes           | List templates. Non-admins see only their allowed areas. |
+| `GET`    | `/machotes/mis-machotes`      | Yes           | List templates created by the authenticated user.        |
+| `GET`    | `/machotes/:id`               | Yes           | Get a single template by ID.                             |
+| `POST`   | `/machotes`                   | No            | Create a new template.                                   |
+| `PUT`    | `/machotes/:id`               | No            | Update an existing template.                             |
+| `POST`   | `/machotes/:id/deactivate`    | No            | Soft-deactivate a template (sets status to `inactive`).  |
+| `POST`   | `/machotes/:id/reactivate`    | No            | Soft-reactivate a template (sets status to `active`).    |
+| `DELETE` | `/machotes/:id`               | No            | Soft-delete a template (equivalent to deactivate).       |
+
+### Templates aliases
+
+| Method   | Path                          | Auth required | Description                         |
+| -------- | ----------------------------- | ------------- | ----------------------------------- |
+| `GET`    | `/templates`                  | Yes           | Alias for `GET /machotes`           |
+| `GET`    | `/templates/mis-machotes`     | Yes           | Alias for `GET /machotes/mis-machotes` |
+| `GET`    | `/templates/:id`              | Yes           | Alias for `GET /machotes/:id`       |
+| `POST`   | `/templates`                  | No            | Alias for `POST /machotes`          |
+| `PUT`    | `/templates/:id`              | No            | Alias for `PUT /machotes/:id`       |
+
+### Documents
+
+| Method   | Path               | Auth required | Description                                              |
+| -------- | ------------------ | ------------- | -------------------------------------------------------- |
+| `GET`    | `/documentos`      | No            | List documents with pagination.                          |
+| `GET`    | `/documentos/:id`  | No            | Get a single document by ID.                             |
+| `POST`   | `/documentos`      | No            | Create a document from a template.                       |
+| `PUT`    | `/documentos/:id`  | No            | Update a draft document (`borrador` status only).        |
+| `DELETE` | `/documentos/:id`  | No            | Cancel a document (sets status to `cancelado`).          |
+
+### System
+
+| Method | Path      | Auth required | Description                   |
+| ------ | --------- | ------------- | ----------------------------- |
+| `GET`  | `/health` | No            | Returns `{ ok: true }`.       |
+
+<Warning>
+  Template mutation endpoints (`POST`, `PUT`, `DELETE`, `deactivate`, `reactivate`) and all document endpoints do not apply the `authMiddleware`. Access control for those routes must be enforced at the network or gateway layer if needed.
+</Warning>
+
+## Query parameters
+
+### `GET /machotes` and `GET /templates`
+
+| Parameter         | Type      | Default   | Description                                                       |
+| ----------------- | --------- | --------- | ----------------------------------------------------------------- |
+| `term`            | `string`  | `""`      | Case-insensitive regex search against template `title`.           |
+| `includeInactive` | `string`  | `"false"` | Set to `"true"` to include templates with `status: inactive`.     |
+
+### `GET /documentos`
+
+| Parameter   | Type     | Default  | Description                                                              |
+| ----------- | -------- | -------- | ------------------------------------------------------------------------ |
+| `machoteId` | `string` | `""`     | Filter by template ID (must be a valid MongoDB ObjectId).                |
+| `areaKey`   | `string` | `""`     | Filter by area key.                                                      |
+| `status`    | `string` | `""`     | Filter by status. Omit to exclude `cancelado` documents automatically.   |
+| `term`      | `string` | `""`     | Case-insensitive regex search against document `folio`.                  |
+| `page`      | `string` | `"1"`    | Page number (1-indexed).                                                 |
+| `limit`     | `string` | `"20"`   | Results per page. Maximum 100.                                           |

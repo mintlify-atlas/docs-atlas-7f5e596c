@@ -1,0 +1,226 @@
+---
+title: 'Create documento'
+description: 'Create a new documento from an existing machote. Auto-generates a sequential folio and interpolates the final content using the supplied campos.'
+---
+
+## POST /documentos
+
+<Note>
+This endpoint requires no authentication.
+</Note>
+
+Creates a new documento from an active machote. The server auto-generates a unique `folio` in the format `AREAKEY-YEAR-NNNN` and interpolates the machote's template text by replacing `[key]` placeholders with the values provided in `campos`.
+
+<Tip>
+The `letterheadRef` and `letterheadUrl` are copied automatically from the referenced machote — you do not need to supply them.
+</Tip>
+
+## Request body
+
+<ParamField body="machoteId" type="string" required>
+  MongoDB ObjectId of the machote to base this document on. The machote must exist and have status `active` or `draft`.
+</ParamField>
+
+<ParamField body="campos" type="object" default="{}">
+  Key-value map of field values used to interpolate the machote template. Any `[key]` placeholder in the machote text whose matching key is present in `campos` will be replaced with the corresponding value. Unmatched placeholders are left as-is.
+</ParamField>
+
+<ParamField body="status" type="string" default="borrador">
+  Initial status of the documento. Must be `borrador` or `final`.
+</ParamField>
+
+<ParamField body="actor" type="object" default="{}">
+  Audit information about the user performing the action.
+
+  <Expandable title="actor properties">
+    <ParamField body="userId" type="string">
+      User ID. Also accepted as `uid`.
+    </ParamField>
+    <ParamField body="name" type="string">
+      Display name of the user.
+    </ParamField>
+    <ParamField body="email" type="string">
+      Email address of the user.
+    </ParamField>
+    <ParamField body="role" type="string">
+      Role of the user. Also accepted as `rol`.
+    </ParamField>
+  </Expandable>
+</ParamField>
+
+## Interpolation
+
+The `contenidoFinal` is produced by replacing every `[key]` token in the machote's `content.text` with the corresponding value from `campos`. If a key has no matching value in `campos`, the placeholder is kept unchanged.
+
+**Example**
+
+Machote template text:
+```
+Estimado [nombre], le informamos que su solicitud [folio_solicitud] ha sido aprobada por el área de [area_nombre].
+```
+
+With `campos`:
+```json
+{
+  "nombre": "Juan García",
+  "folio_solicitud": "SOL-2026-001",
+  "area_nombre": "Recursos Humanos"
+}
+```
+
+Produces `contenidoFinal`:
+```
+Estimado Juan García, le informamos que su solicitud SOL-2026-001 ha sido aprobada por el área de Recursos Humanos.
+```
+
+## Folio generation
+
+Folios are sequential per `areaKey` per calendar year, zero-padded to 4 digits:
+
+```
+{AREAKEY}-{YEAR}-{NNNN}
+```
+
+For example, the 42nd document created for `RRHH` in 2026 gets folio `RRHH-2026-0042`.
+
+<Warning>
+Folio generation uses a count-then-insert pattern. In rare concurrent scenarios a duplicate folio can occur. The server detects this (MongoDB unique index violation) and returns a `409` — your client should retry the request.
+</Warning>
+
+## Response
+
+<ResponseField name="message" type="string">
+  Always `"Documento creado"` on success.
+</ResponseField>
+
+<ResponseField name="data" type="object">
+  The newly created documento object.
+
+  <Expandable title="documento properties">
+    <ResponseField name="_id" type="string">MongoDB ObjectId of the new documento.</ResponseField>
+    <ResponseField name="machoteId" type="string">ObjectId of the parent machote.</ResponseField>
+    <ResponseField name="machoteTitle" type="string">Title of the machote at creation time.</ResponseField>
+    <ResponseField name="areaKey" type="string">Area key from the machote.</ResponseField>
+    <ResponseField name="area" type="string">Area display name from the machote.</ResponseField>
+    <ResponseField name="folio" type="string">Auto-generated folio (`AREAKEY-YEAR-NNNN`).</ResponseField>
+    <ResponseField name="campos" type="object">The campos map as supplied.</ResponseField>
+    <ResponseField name="contenidoFinal" type="string">Interpolated document text.</ResponseField>
+    <ResponseField name="letterheadRef" type="object">Letterhead reference copied from the machote.</ResponseField>
+    <ResponseField name="letterheadUrl" type="string">Letterhead URL copied from the machote.</ResponseField>
+    <ResponseField name="status" type="string">`borrador` or `final`.</ResponseField>
+    <ResponseField name="createdBy" type="object">Normalized actor from the request.</ResponseField>
+    <ResponseField name="updatedBy" type="object">Same as `createdBy` on creation.</ResponseField>
+    <ResponseField name="canceladoPor" type="object">Empty object on creation.</ResponseField>
+    <ResponseField name="fechaCancelado" type="null">`null` on creation.</ResponseField>
+    <ResponseField name="createdAt" type="string">ISO timestamp.</ResponseField>
+    <ResponseField name="updatedAt" type="string">ISO timestamp.</ResponseField>
+  </Expandable>
+</ResponseField>
+
+## Error responses
+
+| Status | Error message | Description |
+|--------|---------------|-------------|
+| `400`  | `machoteId es requerido` | `machoteId` was not provided in the request body. |
+| `400`  | `machoteId inválido` | `machoteId` is not a valid MongoDB ObjectId. |
+| `400`  | `status debe ser borrador o final` | `status` was provided but is not `borrador` or `final`. |
+| `400`  | `No se puede crear un documento de un machote inactivo` | The referenced machote has status `inactive`. |
+| `404`  | `Machote no encontrado` | No machote exists with the given `machoteId`. |
+| `409`  | `Folio duplicado, intenta de nuevo` | A concurrent request produced the same folio. Retry the request. |
+| `500`  | `Error interno` | Internal server error. |
+
+<RequestExample>
+
+```bash Create a documento
+curl --request POST \
+  --url 'http://localhost:5055/documentos' \
+  --header 'Content-Type: application/json' \
+  --data '{
+  "machoteId": "665e0a1b2c3d4e5f6a7b8c9d",
+  "campos": {
+    "nombre": "Juan García",
+    "folio_solicitud": "SOL-2026-001",
+    "area_nombre": "Recursos Humanos"
+  },
+  "status": "borrador",
+  "actor": {
+    "userId": "usr_abc123",
+    "name": "Ana López",
+    "email": "ana.lopez@example.com",
+    "role": "capturista"
+  }
+}'
+```
+
+</RequestExample>
+
+<ResponseExample>
+
+```json 201
+{
+  "message": "Documento creado",
+  "data": {
+    "_id": "665f1a2b3c4d5e6f7a8b9c0d",
+    "machoteId": "665e0a1b2c3d4e5f6a7b8c9d",
+    "machoteTitle": "Notificación de aprobación",
+    "areaKey": "RRHH",
+    "area": "Recursos Humanos",
+    "folio": "RRHH-2026-0042",
+    "campos": {
+      "nombre": "Juan García",
+      "folio_solicitud": "SOL-2026-001",
+      "area_nombre": "Recursos Humanos"
+    },
+    "contenidoFinal": "Estimado Juan García, le informamos que su solicitud SOL-2026-001 ha sido aprobada por el área de Recursos Humanos.",
+    "letterheadRef": {
+      "id": "664a1b2c3d4e5f6a7b8c9d0e",
+      "areaId": "area-rrhh-001",
+      "nombre": "Membrete RRHH"
+    },
+    "letterheadUrl": "https://storage.example.com/letterheads/rrhh.png",
+    "status": "borrador",
+    "createdBy": {
+      "userId": "usr_abc123",
+      "name": "Ana López",
+      "email": "ana.lopez@example.com",
+      "role": "capturista"
+    },
+    "updatedBy": {
+      "userId": "usr_abc123",
+      "name": "Ana López",
+      "email": "ana.lopez@example.com",
+      "role": "capturista"
+    },
+    "canceladoPor": {},
+    "fechaCancelado": null,
+    "createdAt": "2026-03-23T10:15:00.000Z",
+    "updatedAt": "2026-03-23T10:15:00.000Z"
+  }
+}
+```
+
+```json 400 — machoteId inválido
+{
+  "error": "machoteId inválido"
+}
+```
+
+```json 400 — machote inactivo
+{
+  "error": "No se puede crear un documento de un machote inactivo"
+}
+```
+
+```json 404
+{
+  "error": "Machote no encontrado"
+}
+```
+
+```json 409
+{
+  "error": "Folio duplicado, intenta de nuevo"
+}
+```
+
+</ResponseExample>

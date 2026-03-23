@@ -1,0 +1,137 @@
+---
+title: Delete Template
+description: Soft-delete a machote by setting its status to inactive. Functionally identical to the deactivate endpoint. Idempotent — safe to call multiple times.
+---
+
+# DELETE /machotes/:id
+
+<Info>
+This endpoint also responds to `DELETE /templates/:id` as an exact alias.
+</Info>
+
+**No authentication required.** This endpoint does not use `authMiddleware`.
+
+<Warning>
+This is a **soft delete**, not a hard delete. The record is not removed from the database. The machote's `status` is set to `"inactive"` and audit fields are updated. Use the [Reactivate](/api/machotes/reactivate) endpoint to undo this operation.
+</Warning>
+
+---
+
+## Path Parameters
+
+<ParamField path="id" type="string" required>
+  MongoDB ObjectId of the machote to delete.
+</ParamField>
+
+---
+
+## Request Body
+
+<ParamField body="actor" type="object">
+  Audit information about who is performing the deletion.
+
+  <Expandable title="actor fields">
+    <ParamField body="actor.userId" type="string">User ID. Also accepted as `actor.uid`.</ParamField>
+    <ParamField body="actor.name" type="string">Full name of the actor.</ParamField>
+    <ParamField body="actor.email" type="string">Email address of the actor.</ParamField>
+    <ParamField body="actor.role" type="string">Role of the actor. Also accepted as `actor.rol`.</ParamField>
+  </Expandable>
+</ParamField>
+
+---
+
+## Behavior
+
+<Note>
+This operation is **idempotent**. If the machote is already `"inactive"`, the endpoint returns `200` with the existing document and the message `"Machote ya estaba dado de baja"` — no writes are performed.
+</Note>
+
+This endpoint applies the exact same logic as [POST /machotes/:id/deactivate](/api/machotes/deactivate). When the machote is not already inactive, the following fields are set atomically:
+
+| Field | Value |
+|---|---|
+| `status` | `"inactive"` |
+| `fechaBaja` | Current timestamp |
+| `updatedBy` | Normalized `actor` from request body |
+| `deactivatedBy` | Normalized `actor` from request body |
+
+---
+
+## Response
+
+<ResponseField name="message" type="string">
+  `"Machote dado de baja"` — when the machote was active and has now been soft-deleted.
+
+  `"Machote ya estaba dado de baja"` — when the machote was already inactive (idempotent response).
+</ResponseField>
+
+<ResponseField name="data" type="object">
+  The machote document after the operation (or unchanged document if already inactive).
+</ResponseField>
+
+---
+
+## Error Responses
+
+| Status | `error` message |
+|--------|-----------------|
+| `400`  | `ID inválido` |
+| `404`  | `Machote no encontrado` |
+| `500`  | `Error interno` |
+
+---
+
+## Example Request
+
+```bash
+curl -X DELETE "https://api.example.com/machotes/664a1f2e8b3c4d0012ab1234" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "actor": {
+      "userId": "u_009",
+      "name": "Marta López",
+      "email": "marta@example.com",
+      "role": "admin"
+    }
+  }'
+```
+
+## Example Response
+
+```json
+{
+  "message": "Machote dado de baja",
+  "data": {
+    "_id": "664a1f2e8b3c4d0012ab1234",
+    "title": "Carta de Recomendación",
+    "areaKey": "RRHH",
+    "area": "Recursos Humanos",
+    "status": "inactive",
+    "content": {
+      "text": "A quien corresponda, me es grato recomendar a [NOMBRE]...",
+      "html": "",
+      "json": null
+    },
+    "letterheadRef": { "id": "lh_001", "areaId": "area_rrhh", "nombre": "Hoja Membretada RRHH" },
+    "letterheadUrl": "https://cdn.example.com/letterheads/rrhh.pdf",
+    "createdBy": { "userId": "u_001", "name": "Ana Gómez", "email": "ana@example.com", "role": "editor" },
+    "updatedBy": { "userId": "u_009", "name": "Marta López", "email": "marta@example.com", "role": "admin" },
+    "deactivatedBy": { "userId": "u_009", "name": "Marta López", "email": "marta@example.com", "role": "admin" },
+    "reactivatedBy": { "userId": "", "name": "", "email": "", "role": "" },
+    "fechaBaja": "2024-06-15T15:30:00.000Z",
+    "fechaAlta": null,
+    "createdAt": "2024-05-20T10:00:00.000Z",
+    "updatedAt": "2024-06-15T15:30:00.000Z",
+    "__v": 0
+  }
+}
+```
+
+## Idempotent Response Example
+
+```json
+{
+  "message": "Machote ya estaba dado de baja",
+  "data": { "...existing document unchanged..." }
+}
+```

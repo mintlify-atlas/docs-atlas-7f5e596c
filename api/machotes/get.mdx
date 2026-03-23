@@ -1,0 +1,120 @@
+---
+title: Get Template
+description: Retrieve a single machote by its MongoDB ObjectId.
+---
+
+# GET /machotes/:id
+
+<Info>
+This endpoint also responds to `GET /templates/:id` as an exact alias.
+</Info>
+
+**Authentication required.** The request must include a valid Bearer JWT token.
+
+---
+
+## Path Parameters
+
+<ParamField path="id" type="string" required>
+  MongoDB ObjectId of the machote to retrieve.
+</ParamField>
+
+---
+
+## Authorization Logic
+
+- **Admin** (`rol: "administrador"` or `rol: "ADMIN"`): can retrieve any machote regardless of area.
+- **Non-admin**: the machote is looked up with an additional `area: { $in: user.areas }` constraint. A mismatch between the machote's area and the user's allowed areas returns `404`, not `403`, to avoid leaking existence information.
+
+<Warning>
+Non-admin users with an empty `areas` array are rejected with `403` before the database query.
+</Warning>
+
+---
+
+## Response
+
+<ResponseField name="data" type="object">
+  The matched machote document.
+
+  <Expandable title="Machote object">
+    <ResponseField name="_id" type="string">MongoDB ObjectId.</ResponseField>
+    <ResponseField name="title" type="string">Template title.</ResponseField>
+    <ResponseField name="areaKey" type="string">Short area identifier.</ResponseField>
+    <ResponseField name="area" type="string">Human-readable area name.</ResponseField>
+    <ResponseField name="status" type="string">`"draft"`, `"active"`, or `"inactive"`.</ResponseField>
+    <ResponseField name="content" type="object">
+      <Expandable title="content fields">
+        <ResponseField name="text" type="string">Plain-text template body.</ResponseField>
+        <ResponseField name="html" type="string">Always `""`.</ResponseField>
+        <ResponseField name="json" type="null">Always `null`.</ResponseField>
+      </Expandable>
+    </ResponseField>
+    <ResponseField name="letterheadRef" type="object">Reference to the associated letterhead (`id`, `areaId`, `nombre`).</ResponseField>
+    <ResponseField name="letterheadUrl" type="string">Direct URL to the letterhead asset.</ResponseField>
+    <ResponseField name="createdBy" type="object">Audit actor (`userId`, `name`, `email`, `role`).</ResponseField>
+    <ResponseField name="updatedBy" type="object">Audit actor of the last update.</ResponseField>
+    <ResponseField name="deactivatedBy" type="object">Audit actor who deactivated the machote.</ResponseField>
+    <ResponseField name="reactivatedBy" type="object">Audit actor who reactivated the machote.</ResponseField>
+    <ResponseField name="fechaBaja" type="string | null">ISO 8601 deactivation timestamp, or `null`.</ResponseField>
+    <ResponseField name="fechaAlta" type="string | null">ISO 8601 reactivation timestamp, or `null`.</ResponseField>
+    <ResponseField name="createdAt" type="string">ISO 8601 creation timestamp.</ResponseField>
+    <ResponseField name="updatedAt" type="string">ISO 8601 last-update timestamp.</ResponseField>
+  </Expandable>
+</ResponseField>
+
+---
+
+## Error Responses
+
+| Status | `error` message |
+|--------|-----------------|
+| `400`  | `ID inválido` |
+| `401`  | `Falta token Bearer` |
+| `401`  | `Token inválido: uid no disponible` |
+| `401`  | `Token inválido o expirado` |
+| `403`  | `El usuario no tiene áreas permitidas` |
+| `404`  | `Machote no encontrado` |
+| `500`  | `Error interno` |
+
+---
+
+## Example Request
+
+```bash
+curl -X GET "https://api.example.com/machotes/664a1f2e8b3c4d0012ab1234" \
+  -H "Authorization: Bearer <JWT_TOKEN>"
+```
+
+## Example Response
+
+```json
+{
+  "data": {
+    "_id": "664a1f2e8b3c4d0012ab1234",
+    "title": "Contrato de Prestación de Servicios",
+    "areaKey": "RRHH",
+    "area": "Recursos Humanos",
+    "status": "active",
+    "content": {
+      "text": "Por medio del presente contrato, las partes acuerdan...",
+      "html": "",
+      "json": null
+    },
+    "letterheadRef": {
+      "id": "lh_001",
+      "areaId": "area_rrhh",
+      "nombre": "Hoja Membretada RRHH"
+    },
+    "letterheadUrl": "https://cdn.example.com/letterheads/rrhh.pdf",
+    "createdBy": { "userId": "u_001", "name": "Ana Gómez", "email": "ana@example.com", "role": "editor" },
+    "updatedBy": { "userId": "u_001", "name": "Ana Gómez", "email": "ana@example.com", "role": "editor" },
+    "deactivatedBy": { "userId": "", "name": "", "email": "", "role": "" },
+    "reactivatedBy": { "userId": "", "name": "", "email": "", "role": "" },
+    "fechaBaja": null,
+    "fechaAlta": null,
+    "createdAt": "2024-05-20T10:00:00.000Z",
+    "updatedAt": "2024-06-01T14:30:00.000Z"
+  }
+}
+```

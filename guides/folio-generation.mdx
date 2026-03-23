@@ -1,0 +1,113 @@
+---
+title: Folio Generation
+description: How the Machotes Guardado API automatically assigns unique, sequential folio numbers to documents.
+---
+
+Every document created through the API is automatically assigned a **folio** — a unique, human-readable identifier that encodes the area and calendar year, with a sequential counter.
+
+## Folio Format
+
+```
+<AREAKEY>-<YEAR>-<NNNN>
+```
+
+| Segment    | Description |
+|------------|-------------|
+| `AREAKEY`  | The template's `areaKey`, uppercased. |
+| `YEAR`     | The 4-digit calendar year at the moment of document creation. |
+| `NNNN`     | Sequential counter, zero-padded to 4 digits, restarting from `0001` each year. |
+
+### Examples
+
+<CardGroup cols={2}>
+  <Card title="First document of the year">
+    Area `rrhh`, first document in 2026:
+    ```
+    RRHH-2026-0001
+    ```
+  </Card>
+  <Card title="Later in the year">
+    Area `rrhh`, 42nd document in 2026:
+    ```
+    RRHH-2026-0042
+    ```
+  </Card>
+  <Card title="Different area, same year">
+    Area `legal`, first document in 2026:
+    ```
+    LEGAL-2026-0001
+    ```
+  </Card>
+  <Card title="New year resets the counter">
+    Area `rrhh`, first document in 2027:
+    ```
+    RRHH-2027-0001
+    ```
+  </Card>
+</CardGroup>
+
+## Algorithm
+
+The folio is generated immediately before the document is saved to the database:
+
+```js
+async function generateFolio(areaKey) {
+  const year  = new Date().getFullYear();
+  const start = new Date(`${year}-01-01T00:00:00.000Z`);
+  const end   = new Date(`${year + 1}-01-01T00:00:00.000Z`);
+
+  const count = await Documento.countDocuments({
+    areaKey,
+    createdAt: { $gte: start, $lt: end }
+  });
+
+  return `${areaKey.toUpperCase()}-${year}-${String(count + 1).padStart(4, "0")}`;
+}
+```
+
+### How the counter works
+
+<Steps>
+  <Step title="Get the current year">
+    `new Date().getFullYear()` returns the server's local year (e.g., `2026`).
+  </Step>
+  <Step title="Define the year window">
+    The query window is `[YEAR-01-01T00:00:00.000Z, (YEAR+1)-01-01T00:00:00.000Z)` — midnight UTC on January 1st of the current year to midnight UTC on January 1st of the next year.
+  </Step>
+  <Step title="Count existing documents">
+    MongoDB counts all documents in the `documentos` collection matching the given `areaKey` **and** a `createdAt` within the year window. This is a count across all statuses, including `cancelado`.
+  </Step>
+  <Step title="Build the folio string">
+    `count + 1` becomes the next number. `areaKey` is uppercased with `.toUpperCase()`. The counter is zero-padded to 4 digits with `.padStart(4, "0")`.
+  </Step>
+</Steps>
+
+<Note>
+  The counter is **not** stored in a separate sequence collection. It is derived at runtime by counting documents. This means:
+  - Cancelled documents are still counted — their folio slots are not reused.
+  - The counter resets automatically at the start of each new calendar year.
+  - Each `areaKey` has its own independent counter.
+</Note>
+
+## Duplicate Folio Protection
+
+The `folio` field has a **unique index** in MongoDB (`{ type: String, unique: true, index: true }`). If two concurrent requests generate the same folio before either saves to the database (a race condition), MongoDB's unique constraint rejects the second insert.
+
+<Warning>
+  If a duplicate folio is detected, the API returns `409` with:
+  ```json
+  { "error": "Folio duplicado, intenta de nuevo" }
+  ```
+  This is safe to retry. On retry, `generateFolio` will count the now-saved document and produce the next available number.
+</Warning>
+
+## Key Properties
+
+<CardGroup cols={2}>
+  <Card title="areaKey is uppercased">
+    `"rrhh"` and `"RRHH"` both produce `RRHH-...` in the folio. However, note that the counter query filters by the **original** `areaKey` value stored in the document, not the uppercased form. Keep your `areaKey` values consistent (all lowercase or all uppercase) to avoid counter splits.
+  </Card>
+  <Card title="Zero-padded to 4 digits">
+    Supports up to `9999` documents per area per year before overflowing the padding. Beyond that, the counter continues to work but produces 5+ digit suffixes (e.g., `RRHH-2026-10000`).
+  </Card>
+</CardGroup>

@@ -1,0 +1,168 @@
+---
+title: Update Template
+description: Update one or more fields of an existing machote, including content, status, and letterhead reference.
+---
+
+# PUT /machotes/:id
+
+<Info>
+This endpoint also responds to `PUT /templates/:id` as an exact alias.
+</Info>
+
+**No authentication required.** This endpoint does not use `authMiddleware`.
+
+---
+
+## Path Parameters
+
+<ParamField path="id" type="string" required>
+  MongoDB ObjectId of the machote to update.
+</ParamField>
+
+---
+
+## Request Body
+
+Only the following fields are accepted. Any other keys in the request body are silently ignored.
+
+<ParamField body="title" type="string">
+  New template title. Trimmed before saving.
+</ParamField>
+
+<ParamField body="areaKey" type="string">
+  New area key. Trimmed before saving.
+</ParamField>
+
+<ParamField body="area" type="string">
+  New human-readable area name.
+</ParamField>
+
+<ParamField body="status" type="string">
+  New status: `"draft"`, `"active"`, or `"inactive"`.
+
+  Status transitions automatically update audit fields (see [Status Transition Audit](#status-transition-audit)).
+</ParamField>
+
+<ParamField body="content" type="object">
+  Updated template content.
+
+  <Expandable title="content fields">
+    <ParamField body="content.text" type="string">Plain-text body (primary). If non-empty, used as-is.</ParamField>
+    <ParamField body="content.html" type="string">HTML body. Used only if `content.text` is empty. Converted to plain text internally.</ParamField>
+    <ParamField body="content.json" type="any">Ignored. Always stored as `null`.</ParamField>
+  </Expandable>
+</ParamField>
+
+<ParamField body="letterheadRef" type="object">
+  Updated letterhead reference. Missing sub-fields fall back to the current document's values.
+
+  <Expandable title="letterheadRef fields">
+    <ParamField body="letterheadRef.id" type="string">Letterhead document ID. Also accepted as `letterheadRef._id`.</ParamField>
+    <ParamField body="letterheadRef.areaId" type="string">Area ID linked to the letterhead.</ParamField>
+    <ParamField body="letterheadRef.nombre" type="string">Letterhead display name.</ParamField>
+  </Expandable>
+</ParamField>
+
+<ParamField body="letterheadUrl" type="string">
+  Updated URL to the letterhead asset. Falls back to the current value if not provided.
+</ParamField>
+
+<ParamField body="actor" type="object">
+  Audit information about who is performing the update.
+
+  <Expandable title="actor fields">
+    <ParamField body="actor.userId" type="string">User ID. Also accepted as `actor.uid`.</ParamField>
+    <ParamField body="actor.name" type="string">Full name.</ParamField>
+    <ParamField body="actor.email" type="string">Email address.</ParamField>
+    <ParamField body="actor.role" type="string">Role. Also accepted as `actor.rol`.</ParamField>
+  </Expandable>
+</ParamField>
+
+---
+
+## Status Transition Audit
+
+<Note>
+When the `status` field changes, audit fields are automatically set:
+
+| Transition | Fields set |
+|---|---|
+| Any → `"inactive"` | `fechaBaja = now`, `deactivatedBy = actor` |
+| `"inactive"` → `"active"` | `fechaAlta = now`, `reactivatedBy = actor` |
+
+Transitions to `"draft"` or between non-inactive statuses do not update these fields.
+</Note>
+
+---
+
+## Response
+
+<ResponseField name="message" type="string">
+  `"Machote actualizado"`
+</ResponseField>
+
+<ResponseField name="data" type="object">
+  The updated machote document.
+</ResponseField>
+
+---
+
+## Error Responses
+
+| Status | `error` message |
+|--------|-----------------|
+| `400`  | `ID inválido` |
+| `404`  | `Machote no encontrado` |
+| `500`  | `Error interno` |
+
+---
+
+## Example Request
+
+```bash
+curl -X PUT "https://api.example.com/machotes/664a1f2e8b3c4d0012ab1234" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "title": "Carta de Recomendación (Revisada)",
+    "content": {
+      "text": "A quien corresponda, con gusto recomiendo a [NOMBRE] por su excelente desempeño..."
+    },
+    "actor": {
+      "userId": "u_007",
+      "name": "Luis Pérez",
+      "email": "luis@example.com",
+      "role": "editor"
+    }
+  }'
+```
+
+## Example Response
+
+```json
+{
+  "message": "Machote actualizado",
+  "data": {
+    "_id": "664a1f2e8b3c4d0012ab1234",
+    "title": "Carta de Recomendación (Revisada)",
+    "areaKey": "RRHH",
+    "area": "Recursos Humanos",
+    "status": "active",
+    "content": {
+      "text": "A quien corresponda, con gusto recomiendo a [NOMBRE] por su excelente desempeño...",
+      "html": "",
+      "json": null
+    },
+    "letterheadRef": { "id": "lh_001", "areaId": "area_rrhh", "nombre": "Hoja Membretada RRHH" },
+    "letterheadUrl": "https://cdn.example.com/letterheads/rrhh.pdf",
+    "createdBy": { "userId": "u_001", "name": "Ana Gómez", "email": "ana@example.com", "role": "editor" },
+    "updatedBy": { "userId": "u_007", "name": "Luis Pérez", "email": "luis@example.com", "role": "editor" },
+    "deactivatedBy": { "userId": "", "name": "", "email": "", "role": "" },
+    "reactivatedBy": { "userId": "", "name": "", "email": "", "role": "" },
+    "fechaBaja": null,
+    "fechaAlta": null,
+    "createdAt": "2024-05-20T10:00:00.000Z",
+    "updatedAt": "2024-06-15T12:00:00.000Z",
+    "__v": 0
+  }
+}
+```

@@ -1,0 +1,91 @@
+---
+title: Authentication
+description: How to authenticate requests to the Machotes Guardado API using JWT Bearer tokens.
+---
+
+The Machotes Guardado API uses **JSON Web Tokens (JWT)** for authentication. Tokens are issued by a separate login microservice and verified here using a shared secret (`JWT_SECRET`).
+
+## Bearer Token Format
+
+Every protected request must include an `Authorization` header in the following format:
+
+```http
+Authorization: Bearer <token>
+```
+
+The token must be a valid JWT signed with the same `JWT_SECRET` configured in the service. Any other format — including schemes like `Basic` or `Token` — will be rejected.
+
+## Token Payload
+
+The middleware reads three fields from the decoded JWT payload:
+
+| Field   | Type       | Description |
+|---------|------------|-------------|
+| `uid`   | `string`   | Unique user identifier. Must be a non-empty string. |
+| `rol`   | `string`   | User role. Controls admin vs. regular access. |
+| `areas` | `string[]` | List of area keys the user is allowed to access. |
+
+All three values are trimmed of whitespace. The `areas` array is additionally filtered to remove any non-string or empty entries.
+
+## Admin vs. Regular User
+
+The service recognizes two admin role values (checked case-sensitively after trimming):
+
+- `"administrador"` (lowercase)
+- `"ADMIN"` (uppercase)
+
+<CodeGroup>
+```js Admin check (from server.js)
+const isSuperAdmin =
+  String(req.user?.rol || "").trim().toLowerCase() === "administrador" ||
+  String(req.user?.rol || "").trim().toUpperCase() === "ADMIN";
+```
+</CodeGroup>
+
+**Admins** can see and retrieve all templates regardless of area.
+
+**Regular users** are filtered by their `areas` array. The API only returns templates where the template's `area` field is included in the user's `areas` list. If a regular user has an empty `areas` array, all listing and retrieval requests will return `403`.
+
+## 401 Error Responses
+
+The middleware returns `401` in three situations:
+
+<Steps>
+  <Step title="Missing or malformed Authorization header">
+    If the header is absent or does not use the `Bearer` scheme:
+    ```json
+    { "error": "Falta token Bearer" }
+    ```
+  </Step>
+  <Step title="Empty uid after verification">
+    If the token is valid but the decoded `uid` is empty or missing:
+    ```json
+    { "error": "Token inválido: uid no disponible" }
+    ```
+  </Step>
+  <Step title="Invalid or expired token">
+    If `jwt.verify()` throws (bad signature, expiry, etc.):
+    ```json
+    { "error": "Token inválido o expirado" }
+    ```
+  </Step>
+</Steps>
+
+## curl Example
+
+```bash
+curl -X GET https://api.example.com/machotes \
+  -H "Authorization: Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9..."
+```
+
+<Warning>
+  **POST, PUT, and DELETE endpoints on `/machotes` (templates) do not currently use `authMiddleware`.** This means anyone can create, update, deactivate, reactivate, or delete templates without a valid token. Only the `GET` routes enforce authentication. Plan accordingly when securing this service behind a gateway or proxy.
+</Warning>
+
+## 403 — Area Access Denied
+
+Beyond the 401 cases, a `403` is returned when a non-admin user has no entries in their `areas` array:
+
+```json
+{ "error": "El usuario no tiene áreas permitidas" }
+```

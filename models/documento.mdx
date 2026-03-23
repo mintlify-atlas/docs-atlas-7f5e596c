@@ -1,0 +1,235 @@
+---
+title: Documento
+description: Data model reference for the Documento (generated document) stored in the "documentos" MongoDB collection.
+---
+
+A **Documento** is a filled-out document generated from a `Machote`. When a documento is created, the service resolves each `[FieldName]` placeholder in the machote's `content.text` against the `campos` map and stores the result in `contenidoFinal`. A unique folio is assigned automatically.
+
+<Info>
+  MongoDB collection: **`documentos`**
+</Info>
+
+## Field reference
+
+<ResponseField name="_id" type="ObjectId" required>
+  Unique identifier assigned by MongoDB.
+</ResponseField>
+
+<ResponseField name="machoteId" type="ObjectId" required>
+  Reference to the `Machote` document used to generate this documento. Indexed.
+</ResponseField>
+
+<ResponseField name="machoteTitle" type="string">
+  Display title of the machote at the time of creation, denormalised for read convenience.
+</ResponseField>
+
+<ResponseField name="areaKey" type="string" required>
+  Short key of the organisational area, copied from the source machote. Indexed.
+</ResponseField>
+
+<ResponseField name="area" type="string">
+  Display name of the area, copied from the source machote.
+</ResponseField>
+
+<ResponseField name="folio" type="string">
+  Auto-generated unique identifier for the document. Unique index enforced at the database level.
+
+  <Tip>
+    Format: **`AREAKEY-YEAR-NNNN`** where `AREAKEY` is the uppercased `areaKey`, `YEAR` is the four-digit calendar year, and `NNNN` is a zero-padded sequential counter scoped to that area and year (e.g. `RH-2024-0042`). The counter resets at the start of each calendar year.
+  </Tip>
+</ResponseField>
+
+<ResponseField name="campos" type="object">
+  Flexible key-value map of field substitutions applied to the machote's `content.text`. Keys correspond to the placeholder names (without brackets) used in the template.
+
+  <Expandable title="campos example">
+    ```json
+    {
+      "Nombre": "Juan Pérez",
+      "Puesto": "Analista de Sistemas",
+      "FechaIngreso": "01 de enero de 2020"
+    }
+    ```
+
+    Each value is cast to a string and trimmed before substitution. If a key present in the template has no corresponding entry in `campos`, the placeholder token is left unchanged.
+  </Expandable>
+</ResponseField>
+
+<ResponseField name="contenidoFinal" type="string">
+  The fully interpolated template text produced at creation time (and recalculated on every `PUT`). This is the human-readable body of the document with all `[FieldName]` tokens replaced by the values from `campos`.
+
+  <Note>
+    `contenidoFinal` is always recomputed from the current `machote.content.text` and the merged `campos` on every update. Editing `campos` via `PUT` automatically refreshes this field.
+  </Note>
+</ResponseField>
+
+<ResponseField name="letterheadRef" type="object">
+  Reference to the letterhead inherited from the source machote at creation time.
+
+  <Expandable title="letterheadRef properties">
+    <ResponseField name="letterheadRef.id" type="string">
+      Identifier of the letterhead document. Indexed.
+    </ResponseField>
+
+    <ResponseField name="letterheadRef.areaId" type="string">
+      Area identifier to which the letterhead belongs.
+    </ResponseField>
+
+    <ResponseField name="letterheadRef.nombre" type="string">
+      Display name of the letterhead.
+    </ResponseField>
+  </Expandable>
+</ResponseField>
+
+<ResponseField name="letterheadUrl" type="string">
+  Direct URL to the letterhead image or PDF, copied from the source machote.
+</ResponseField>
+
+<ResponseField name="status" type="string">
+  Lifecycle state of the document. See [Status values and state machine](#status-values-and-state-machine) below.
+</ResponseField>
+
+<ResponseField name="createdBy" type="object">
+  Audit record of the user who created the documento.
+
+  <Expandable title="createdBy properties">
+    <ResponseField name="createdBy.userId" type="string">
+      Identifier of the user.
+    </ResponseField>
+    <ResponseField name="createdBy.name" type="string">
+      Full name of the user.
+    </ResponseField>
+    <ResponseField name="createdBy.email" type="string">
+      Email address of the user.
+    </ResponseField>
+    <ResponseField name="createdBy.role" type="string">
+      Role of the user at the time of the action.
+    </ResponseField>
+  </Expandable>
+</ResponseField>
+
+<ResponseField name="updatedBy" type="object">
+  Audit record of the user who last modified the documento. Same shape as `createdBy`.
+
+  <Expandable title="updatedBy properties">
+    <ResponseField name="updatedBy.userId" type="string" />
+    <ResponseField name="updatedBy.name" type="string" />
+    <ResponseField name="updatedBy.email" type="string" />
+    <ResponseField name="updatedBy.role" type="string" />
+  </Expandable>
+</ResponseField>
+
+<ResponseField name="canceladoPor" type="object">
+  Audit record of the user who cancelled the documento. Empty object until cancellation occurs.
+
+  <Expandable title="canceladoPor properties">
+    <ResponseField name="canceladoPor.userId" type="string" />
+    <ResponseField name="canceladoPor.name" type="string" />
+    <ResponseField name="canceladoPor.email" type="string" />
+    <ResponseField name="canceladoPor.role" type="string" />
+  </Expandable>
+</ResponseField>
+
+<ResponseField name="fechaCancelado" type="date">
+  Timestamp set when the documento transitions to `cancelado`.
+</ResponseField>
+
+<ResponseField name="createdAt" type="date">
+  ISO 8601 timestamp automatically set by Mongoose when the document is first inserted. Never updated.
+</ResponseField>
+
+<ResponseField name="updatedAt" type="date">
+  ISO 8601 timestamp automatically maintained by Mongoose; updated on every write operation.
+</ResponseField>
+
+## Status values and state machine
+
+| Value | Meaning |
+|---|---|
+| `borrador` | Draft — the document is still being edited. `campos` and `status` can be updated. This is the default. |
+| `final` | Finalised — the document is complete and locked. No further edits are allowed. |
+| `cancelado` | Cancelled — the document has been voided via `DELETE /documentos/:id`. No further edits are allowed. |
+
+```mermaid
+flowchart LR
+    borrador([borrador]) -->|PUT status=final| final([final])
+    borrador -->|DELETE| cancelado([cancelado])
+```
+
+<Warning>
+  Once a documento reaches `final` or `cancelado`, it cannot be edited. A `PUT` request on a non-`borrador` documento returns HTTP 400.
+</Warning>
+
+<Note>
+  `DELETE /documentos/:id` performs a **logical cancellation** (sets `status` to `cancelado`); the record is never physically removed from the database.
+</Note>
+
+## folio format
+
+The folio is generated server-side by `generateFolio(areaKey)` and follows the pattern:
+
+```
+{AREAKEY}-{YEAR}-{NNNN}
+```
+
+- **`AREAKEY`** — the `areaKey` value uppercased (e.g. `RH`, `FIN`).
+- **`YEAR`** — the four-digit current calendar year (e.g. `2024`).
+- **`NNNN`** — a sequential counter, zero-padded to at least four digits, scoped to the same `areaKey` and calendar year (e.g. `0001`, `0042`, `1000`).
+
+The counter is derived by counting existing documentos for that area within the current year at the moment of creation. A unique index on `folio` prevents duplicates in the unlikely event of a race condition (HTTP 409 is returned in that case).
+
+## Timestamps
+
+The schema is defined with `{ timestamps: true }`. Mongoose automatically manages:
+
+- **`createdAt`** — written once at insert time.
+- **`updatedAt`** — updated on every write operation.
+
+Neither field should be supplied by the caller.
+
+## Example document
+
+```json
+{
+  "_id": "775a2b3c4d5e6f7a8b9c0e1f",
+  "machoteId": "664f1a2b3c4d5e6f7a8b9c0d",
+  "machoteTitle": "Constancia de Empleo",
+  "areaKey": "RH",
+  "area": "Recursos Humanos",
+  "folio": "RH-2024-0007",
+  "campos": {
+    "Nombre": "Juan Pérez",
+    "Puesto": "Analista de Sistemas",
+    "FechaIngreso": "01 de enero de 2020"
+  },
+  "contenidoFinal": "Por medio de la presente se hace constar que Juan Pérez ocupa el puesto de Analista de Sistemas desde 01 de enero de 2020.",
+  "letterheadRef": {
+    "id": "mb_001",
+    "areaId": "area_rh",
+    "nombre": "Membrete RH Institucional"
+  },
+  "letterheadUrl": "https://storage.example.com/letterheads/rh-institucional.png",
+  "status": "final",
+  "createdBy": {
+    "userId": "usr_xyz789",
+    "name": "Carlos Ramírez",
+    "email": "carlos.ramirez@example.com",
+    "role": "usuario"
+  },
+  "updatedBy": {
+    "userId": "usr_xyz789",
+    "name": "Carlos Ramírez",
+    "email": "carlos.ramirez@example.com",
+    "role": "usuario"
+  },
+  "canceladoPor": {
+    "userId": "",
+    "name": "",
+    "email": "",
+    "role": ""
+  },
+  "fechaCancelado": null,
+  "createdAt": "2024-07-10T09:15:00.000Z",
+  "updatedAt": "2024-07-10T09:45:00.000Z"
+}
+```

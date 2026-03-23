@@ -1,0 +1,61 @@
+---
+title: "Introduction"
+description: "Machotes Guardado is a REST API microservice for managing document templates and generating finalized documents with automatic folio assignment."
+---
+
+## What is Machotes Guardado?
+
+Machotes Guardado is a Node.js/Express microservice that provides a complete document management system. It lets you define reusable document templates (called *machotes*), then generate finalized documents from those templates by substituting field values into placeholders.
+
+The service handles:
+
+- **Template management** — create, edit, activate, and deactivate document templates per organizational area
+- **Document generation** — produce documents from templates with field interpolation and automatic folio numbering
+- **Access control** — JWT-based authentication with role-based area filtering
+- **Audit trail** — full history of who created, updated, deactivated, or cancelled every record
+
+## Core concepts
+
+<CardGroup cols={2}>
+  <Card title="Machotes (Templates)" icon="file-lines" href="/guides/templates">
+    Reusable document templates with text content and `[placeholder]` fields. Each template belongs to an area and can be in `draft`, `active`, or `inactive` status.
+  </Card>
+  <Card title="Documentos (Documents)" icon="file-check" href="/guides/documents">
+    Documents generated from a template. Field values fill in placeholders, a unique folio is assigned, and the document moves through `borrador → final` or `cancelado` status.
+  </Card>
+  <Card title="Authentication" icon="lock" href="/guides/authentication">
+    JWT Bearer token auth. The token carries the user's `uid`, `rol`, and `areas` — used to filter which templates and documents a user can access.
+  </Card>
+  <Card title="Folio Generation" icon="hashtag" href="/guides/folio-generation">
+    Documents receive a unique folio in `AREA-YEAR-NNNN` format, automatically incremented per area per calendar year.
+  </Card>
+</CardGroup>
+
+## Key features
+
+- **Dual route aliases** — `/machotes` and `/templates` serve identical endpoints
+- **Role-based filtering** — admin users see all areas; regular users only see their assigned areas
+- **Soft deletes** — templates are deactivated (not deleted); documents are cancelled with a timestamp
+- **Letterhead references** — templates and documents carry a `letterheadRef` linking to branded header assets
+- **Paginated listing** — document queries support page/limit parameters with total count
+
+## API surface at a glance
+
+| Resource | Base path |
+|---|---|
+| Templates | `GET/POST /machotes` or `/templates` |
+| Single template | `GET/PUT/DELETE /machotes/:id` |
+| My templates | `GET /machotes/mis-machotes` |
+| Deactivate / Reactivate | `POST /machotes/:id/deactivate` · `POST /machotes/:id/reactivate` |
+| Documents | `GET/POST /documentos` |
+| Single document | `GET/PUT/DELETE /documentos/:id` |
+| Health check | `GET /health` |
+
+<CardGroup cols={2}>
+  <Card title="Quickstart" icon="rocket" href="/quickstart">
+    Get the service running and make your first API call in minutes.
+  </Card>
+  <Card title="API Reference" icon="code" href="/api/overview">
+    Complete endpoint reference with request/response schemas and examples.
+  </Card>
+</CardGroup>

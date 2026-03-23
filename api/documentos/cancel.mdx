@@ -1,0 +1,197 @@
+---
+title: 'Cancel documento'
+description: 'Logically cancel a documento by setting its status to cancelado. This operation is idempotent.'
+---
+
+## DELETE /documentos/:id
+
+<Note>
+This endpoint requires no authentication.
+</Note>
+
+Cancels a documento by setting its `status` to `cancelado` and recording the cancellation timestamp and actor. This is a **logical delete** — the record is retained in the database.
+
+<Tip>
+This operation is idempotent. If the documento is already `cancelado`, the server returns a `200` with the existing document data and the message `"Documento ya estaba cancelado"` — no changes are made.
+</Tip>
+
+## Path parameters
+
+<ParamField path="id" type="string" required>
+  The MongoDB ObjectId of the documento to cancel.
+</ParamField>
+
+## Request body
+
+<ParamField body="actor" type="object" default="{}">
+  Audit information about the user performing the cancellation. Stored in both `updatedBy` and `canceladoPor`.
+
+  <Expandable title="actor properties">
+    <ParamField body="userId" type="string">
+      User ID. Also accepted as `uid`.
+    </ParamField>
+    <ParamField body="name" type="string">
+      Display name of the user.
+    </ParamField>
+    <ParamField body="email" type="string">
+      Email address of the user.
+    </ParamField>
+    <ParamField body="role" type="string">
+      Role of the user. Also accepted as `rol`.
+    </ParamField>
+  </Expandable>
+</ParamField>
+
+## What gets set on cancellation
+
+When a documento is successfully cancelled, the following fields are updated atomically:
+
+| Field | Value set |
+|-------|-----------|
+| `status` | `"cancelado"` |
+| `fechaCancelado` | Current server timestamp (`new Date()`) |
+| `updatedBy` | Normalized actor from request |
+| `canceladoPor` | Normalized actor from request |
+
+## Response
+
+<ResponseField name="message" type="string">
+  `"Documento cancelado"` on a successful cancellation, or `"Documento ya estaba cancelado"` if the documento was already cancelled.
+</ResponseField>
+
+<ResponseField name="data" type="object">
+  The documento object after the operation.
+
+  <Expandable title="documento properties">
+    <ResponseField name="_id" type="string">MongoDB ObjectId of the documento.</ResponseField>
+    <ResponseField name="machoteId" type="string">ObjectId of the parent machote.</ResponseField>
+    <ResponseField name="machoteTitle" type="string">Machote title.</ResponseField>
+    <ResponseField name="areaKey" type="string">Area key.</ResponseField>
+    <ResponseField name="area" type="string">Area display name.</ResponseField>
+    <ResponseField name="folio" type="string">Document folio.</ResponseField>
+    <ResponseField name="campos" type="object">Field values map.</ResponseField>
+    <ResponseField name="contenidoFinal" type="string">Interpolated document text.</ResponseField>
+    <ResponseField name="status" type="string">Always `"cancelado"` in this response.</ResponseField>
+    <ResponseField name="fechaCancelado" type="string">
+      ISO timestamp of when the document was cancelled.
+    </ResponseField>
+    <ResponseField name="canceladoPor" type="object">
+      Actor who cancelled the document.
+      <Expandable title="actor properties">
+        <ResponseField name="userId" type="string">User ID.</ResponseField>
+        <ResponseField name="name" type="string">Display name.</ResponseField>
+        <ResponseField name="email" type="string">Email address.</ResponseField>
+        <ResponseField name="role" type="string">Role.</ResponseField>
+      </Expandable>
+    </ResponseField>
+    <ResponseField name="updatedBy" type="object">Same as `canceladoPor`.</ResponseField>
+    <ResponseField name="createdAt" type="string">ISO timestamp of creation.</ResponseField>
+    <ResponseField name="updatedAt" type="string">ISO timestamp of last update.</ResponseField>
+  </Expandable>
+</ResponseField>
+
+## Error responses
+
+| Status | Error message | Description |
+|--------|---------------|-------------|
+| `400`  | `ID inválido` | The provided `:id` is not a valid MongoDB ObjectId. |
+| `404`  | `Documento no encontrado` | No documento exists with the given ID. |
+| `500`  | `Error interno` | Internal server error. |
+
+<RequestExample>
+
+```bash Cancel a documento
+curl --request DELETE \
+  --url 'http://localhost:5055/documentos/665f1a2b3c4d5e6f7a8b9c0d' \
+  --header 'Content-Type: application/json' \
+  --data '{
+  "actor": {
+    "userId": "usr_mgr456",
+    "name": "Carlos Mendoza",
+    "email": "carlos.mendoza@example.com",
+    "role": "supervisor"
+  }
+}'
+```
+
+```bash Cancel without actor (anonymous)
+curl --request DELETE \
+  --url 'http://localhost:5055/documentos/665f1a2b3c4d5e6f7a8b9c0d'
+```
+
+</RequestExample>
+
+<ResponseExample>
+
+```json 200 — cancelled successfully
+{
+  "message": "Documento cancelado",
+  "data": {
+    "_id": "665f1a2b3c4d5e6f7a8b9c0d",
+    "machoteId": "665e0a1b2c3d4e5f6a7b8c9d",
+    "machoteTitle": "Notificación de aprobación",
+    "areaKey": "RRHH",
+    "area": "Recursos Humanos",
+    "folio": "RRHH-2026-0042",
+    "campos": {
+      "nombre": "Juan García",
+      "folio_solicitud": "SOL-2026-001",
+      "area_nombre": "Recursos Humanos"
+    },
+    "contenidoFinal": "Estimado Juan García, le informamos que su solicitud SOL-2026-001 ha sido aprobada por el área de Recursos Humanos.",
+    "letterheadRef": {
+      "id": "664a1b2c3d4e5f6a7b8c9d0e",
+      "areaId": "area-rrhh-001",
+      "nombre": "Membrete RRHH"
+    },
+    "letterheadUrl": "https://storage.example.com/letterheads/rrhh.png",
+    "status": "cancelado",
+    "fechaCancelado": "2026-03-23T14:00:00.000Z",
+    "canceladoPor": {
+      "userId": "usr_mgr456",
+      "name": "Carlos Mendoza",
+      "email": "carlos.mendoza@example.com",
+      "role": "supervisor"
+    },
+    "createdBy": {
+      "userId": "usr_abc123",
+      "name": "Ana López",
+      "email": "ana.lopez@example.com",
+      "role": "capturista"
+    },
+    "updatedBy": {
+      "userId": "usr_mgr456",
+      "name": "Carlos Mendoza",
+      "email": "carlos.mendoza@example.com",
+      "role": "supervisor"
+    },
+    "createdAt": "2026-03-23T10:15:00.000Z",
+    "updatedAt": "2026-03-23T14:00:00.000Z"
+  }
+}
+```
+
+```json 200 — already cancelled (idempotent)
+{
+  "message": "Documento ya estaba cancelado",
+  "data": {
+    "_id": "665f1a2b3c4d5e6f7a8b9c0d",
+    "status": "cancelado",
+    "fechaCancelado": "2026-03-23T14:00:00.000Z"
+  }
+}
+```
+
+```json 400
+{
+  "error": "ID inválido"
+}
+```
+
+```json 404
+{
+  "error": "Documento no encontrado"
+}
+```
+
+</ResponseExample>

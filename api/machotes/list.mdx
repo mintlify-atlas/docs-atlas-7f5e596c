@@ -1,0 +1,132 @@
+---
+title: List Templates
+description: Retrieve a paginated list of machotes (templates) accessible to the authenticated user, filtered by their assigned areas.
+---
+
+# GET /machotes
+
+<Info>
+This endpoint also responds to `GET /templates` as an exact alias.
+</Info>
+
+**Authentication required.** The request must include a valid Bearer JWT token.
+
+---
+
+## Query Parameters
+
+<ParamField query="term" type="string">
+  Filter results by title using a case-insensitive regular expression match.
+</ParamField>
+
+<ParamField query="includeInactive" type="string">
+  When set to `"true"`, includes machotes with `status: "inactive"` in the results. Defaults to `"false"`.
+</ParamField>
+
+---
+
+## Authorization Logic
+
+<Warning>
+Non-admin users must have at least one area assigned in their JWT payload (`areas` claim). If the `areas` array is empty, the request is rejected with `403`.
+</Warning>
+
+- **Admin** (`rol: "administrador"` or `rol: "ADMIN"`): sees machotes from all areas.
+- **Non-admin**: results are filtered to machotes whose `area` field matches one of the values in the user's `areas` claim.
+
+---
+
+## Response
+
+Returns an object with an `items` array sorted by `updatedAt` descending.
+
+<ResponseField name="items" type="array">
+  Array of machote objects.
+
+  <Expandable title="Machote object">
+    <ResponseField name="_id" type="string">MongoDB ObjectId of the machote.</ResponseField>
+    <ResponseField name="title" type="string">Template title.</ResponseField>
+    <ResponseField name="areaKey" type="string">Short identifier for the area (e.g. `"RRHH"`).</ResponseField>
+    <ResponseField name="area" type="string">Human-readable area name.</ResponseField>
+    <ResponseField name="status" type="string">One of `"draft"`, `"active"`, or `"inactive"`.</ResponseField>
+    <ResponseField name="content" type="object">
+      <Expandable title="content fields">
+        <ResponseField name="text" type="string">Plain-text version of the template body.</ResponseField>
+        <ResponseField name="html" type="string">Always stored as empty string `""`.</ResponseField>
+        <ResponseField name="json" type="null">Always `null`.</ResponseField>
+      </Expandable>
+    </ResponseField>
+    <ResponseField name="letterheadRef" type="object">
+      <Expandable title="letterheadRef fields">
+        <ResponseField name="id" type="string">Letterhead document ID.</ResponseField>
+        <ResponseField name="areaId" type="string">Area ID linked to the letterhead.</ResponseField>
+        <ResponseField name="nombre" type="string">Letterhead display name.</ResponseField>
+      </Expandable>
+    </ResponseField>
+    <ResponseField name="letterheadUrl" type="string">Direct URL to the letterhead image/PDF.</ResponseField>
+    <ResponseField name="createdBy" type="object">Audit actor who created the record.</ResponseField>
+    <ResponseField name="updatedBy" type="object">Audit actor who last updated the record.</ResponseField>
+    <ResponseField name="deactivatedBy" type="object">Audit actor who deactivated the record (if applicable).</ResponseField>
+    <ResponseField name="reactivatedBy" type="object">Audit actor who reactivated the record (if applicable).</ResponseField>
+    <ResponseField name="fechaBaja" type="string | null">ISO 8601 timestamp when the machote was deactivated, or `null`.</ResponseField>
+    <ResponseField name="fechaAlta" type="string | null">ISO 8601 timestamp when the machote was last reactivated, or `null`.</ResponseField>
+    <ResponseField name="createdAt" type="string">ISO 8601 creation timestamp.</ResponseField>
+    <ResponseField name="updatedAt" type="string">ISO 8601 last-update timestamp.</ResponseField>
+  </Expandable>
+</ResponseField>
+
+---
+
+## Error Responses
+
+| Status | `error` message |
+|--------|-----------------|
+| `401`  | `Falta token Bearer` |
+| `401`  | `Token inválido: uid no disponible` |
+| `401`  | `Token inválido o expirado` |
+| `403`  | `El usuario no tiene áreas permitidas` |
+| `500`  | `Error interno` |
+
+---
+
+## Example Request
+
+```bash
+curl -X GET "https://api.example.com/machotes?term=contrato&includeInactive=false" \
+  -H "Authorization: Bearer <JWT_TOKEN>"
+```
+
+## Example Response
+
+```json
+{
+  "items": [
+    {
+      "_id": "664a1f2e8b3c4d0012ab1234",
+      "title": "Contrato de Prestación de Servicios",
+      "areaKey": "RRHH",
+      "area": "Recursos Humanos",
+      "status": "active",
+      "content": {
+        "text": "Por medio del presente contrato, las partes acuerdan...",
+        "html": "",
+        "json": null
+      },
+      "letterheadRef": {
+        "id": "lh_001",
+        "areaId": "area_rrhh",
+        "nombre": "Hoja Membretada RRHH"
+      },
+      "letterheadUrl": "https://cdn.example.com/letterheads/rrhh.pdf",
+      "createdBy": { "userId": "u_001", "name": "Ana Gómez", "email": "ana@example.com", "role": "editor" },
+      "updatedBy": { "userId": "u_001", "name": "Ana Gómez", "email": "ana@example.com", "role": "editor" },
+      "deactivatedBy": { "userId": "", "name": "", "email": "", "role": "" },
+      "reactivatedBy": { "userId": "", "name": "", "email": "", "role": "" },
+      "fechaBaja": null,
+      "fechaAlta": null,
+      "createdAt": "2024-05-20T10:00:00.000Z",
+      "updatedAt": "2024-06-01T14:30:00.000Z"
+    }
+  ]
+}
+```

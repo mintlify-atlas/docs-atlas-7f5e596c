@@ -1,0 +1,184 @@
+---
+title: Templates (Machotes)
+description: Create, manage, and lifecycle machotes — the reusable document templates of the Machotes Guardado API.
+---
+
+A **machote** (template) is a reusable document scaffold that defines the static structure and placeholder fields for a document. When a document is generated from a machote, its `campos` (field values) are interpolated into the template text to produce the final content.
+
+<Info>
+  The API exposes templates under two interchangeable base paths: `/machotes` and `/templates`. Both are fully equivalent — every route described here works on either prefix.
+</Info>
+
+## Status Lifecycle
+
+Every machote has a `status` field with three possible values:
+
+<Steps>
+  <Step title="draft">
+    Created but not yet published. Still accessible via the API.
+  </Step>
+  <Step title="active">
+    The default status when creating a machote. Active templates can be used to generate documents.
+  </Step>
+  <Step title="inactive">
+    Deactivated (soft-deleted). Inactive templates are excluded from listing results by default and **cannot be used to create new documents**.
+  </Step>
+</Steps>
+
+Transitions are tracked with audit timestamps (`fechaBaja`, `fechaAlta`) and actor records (`deactivatedBy`, `reactivatedBy`).
+
+## Content Fields
+
+The `content` object has three sub-fields:
+
+| Field  | Type     | Description |
+|--------|----------|-------------|
+| `text` | `string` | **Primary field.** Plain text content with `[placeholder]` markers. |
+| `html` | `string` | Optional HTML source. Used only if `text` is empty. |
+| `json` | `mixed`  | Optional structured JSON (e.g., rich-text editor state). Stored as-is. |
+
+**Resolution rule:** `text` takes precedence. If `text` is empty but `html` is provided, the server converts `html` to plain text using `htmlToPlainText()`. The stored `content.text` is always the resolved plain text; `content.html` is always stored as an empty string after save.
+
+## Placeholder Convention
+
+Template text uses square-bracket placeholders:
+
+```
+En la ciudad de [ciudad], a [fecha], el C. [nombre_completo] solicita...
+```
+
+When a document is created from this template, `campos` values replace the matching placeholders. If no value is provided for a key, the original `[key]` token is preserved in the output.
+
+## Letterhead Reference
+
+Templates optionally reference a letterhead (hoja membretada):
+
+```json
+{
+  "letterheadRef": {
+    "id": "<letterhead-id>",
+    "areaId": "<area-id>",
+    "nombre": "Hoja Membretada RRHH"
+  },
+  "letterheadUrl": "https://storage.example.com/letterheads/rrhh.pdf"
+}
+```
+
+On `PUT`, partial `letterheadRef` updates are merged with the current stored values.
+
+## Actor Object
+
+All write operations accept an `actor` object for audit purposes:
+
+```json
+{
+  "actor": {
+    "userId": "user-123",
+    "name": "Ana García",
+    "email": "ana@example.com",
+    "role": "editor"
+  }
+}
+```
+
+The fields `userId`/`uid` and `role`/`rol` are both accepted as aliases.
+
+## CRUD Workflow
+
+<Steps>
+  <Step title="Create a template">
+    ```bash
+    curl -X POST https://api.example.com/machotes \
+      -H "Content-Type: application/json" \
+      -d '{
+        "title": "Solicitud de Vacaciones",
+        "areaKey": "RRHH",
+        "area": "Recursos Humanos",
+        "status": "active",
+        "content": {
+          "text": "En [ciudad], a [fecha], el C. [nombre] solicita [dias] días de vacaciones."
+        },
+        "actor": { "userId": "user-001", "name": "Admin" }
+      }'
+    ```
+
+    Required fields: `title`, `areaKey`. Returns `201` with the created document.
+  </Step>
+
+  <Step title="List templates">
+    ```bash
+    # All active/draft templates visible to the authenticated user
+    curl https://api.example.com/machotes \
+      -H "Authorization: Bearer <token>"
+
+    # Search by title, include inactive
+    curl "https://api.example.com/machotes?term=vacaciones&includeInactive=true" \
+      -H "Authorization: Bearer <token>"
+    ```
+
+    Query parameters:
+    - `term` — case-insensitive regex search on `title`
+    - `includeInactive=true` — also return `inactive` templates (default: excluded)
+  </Step>
+
+  <Step title="Get a single template">
+    ```bash
+    curl https://api.example.com/machotes/64f1a2b3c4d5e6f7a8b9c0d1 \
+      -H "Authorization: Bearer <token>"
+    ```
+  </Step>
+
+  <Step title="Update a template">
+    ```bash
+    curl -X PUT https://api.example.com/machotes/64f1a2b3c4d5e6f7a8b9c0d1 \
+      -H "Content-Type: application/json" \
+      -d '{
+        "title": "Solicitud de Vacaciones v2",
+        "content": { "text": "En [ciudad], con fecha [fecha], [nombre] solicita [dias] días." },
+        "actor": { "userId": "user-001", "name": "Admin" }
+      }'
+    ```
+
+    Allowed fields: `title`, `areaKey`, `area`, `status`, `content`, `letterheadUrl`, `letterheadRef`.
+  </Step>
+
+  <Step title="Get your own templates">
+    ```bash
+    curl https://api.example.com/machotes/mis-machotes \
+      -H "Authorization: Bearer <token>"
+    ```
+
+    Returns only templates where `createdBy.userId` matches the authenticated user's `uid`. Admins see all templates (no `createdBy` filter is applied for them).
+  </Step>
+</Steps>
+
+## Deactivate / Reactivate
+
+<CodeGroup>
+```bash Deactivate
+curl -X POST https://api.example.com/machotes/64f1a2b3c4d5e6f7a8b9c0d1/deactivate \
+  -H "Content-Type: application/json" \
+  -d '{ "actor": { "userId": "user-001", "name": "Admin" } }'
+```
+
+```bash Reactivate
+curl -X POST https://api.example.com/machotes/64f1a2b3c4d5e6f7a8b9c0d1/reactivate \
+  -H "Content-Type: application/json" \
+  -d '{ "actor": { "userId": "user-001", "name": "Admin" } }'
+```
+
+```bash DELETE (same as deactivate)
+curl -X DELETE https://api.example.com/machotes/64f1a2b3c4d5e6f7a8b9c0d1 \
+  -H "Content-Type: application/json" \
+  -d '{ "actor": { "userId": "user-001", "name": "Admin" } }'
+```
+</CodeGroup>
+
+<Note>
+  Calling `/deactivate` on an already-inactive template — or `DELETE` on one — is **idempotent**. The API returns `200` with the existing record and the message `"Machote ya estaba dado de baja"`.
+  Similarly, `/reactivate` on an already-active template returns `200` with `"Machote ya estaba activo"`.
+</Note>
+
+<Warning>
+  `POST`, `PUT`, and `DELETE` routes on templates **do not require authentication**. See the [Authentication guide](/guides/authentication) for details.
+</Warning>

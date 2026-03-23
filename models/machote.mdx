@@ -1,0 +1,223 @@
+---
+title: Machote
+description: Data model reference for the Machote (template) document stored in the "machotes" MongoDB collection.
+---
+
+A **Machote** is a reusable document template. It holds the source content — in plain text, HTML, and optional JSON — that the service uses to generate filled-out `Documento` records. Each machote belongs to a single organisational area and carries audit metadata for every lifecycle transition.
+
+<Info>
+  MongoDB collection: **`machotes`**
+</Info>
+
+## Field reference
+
+<ResponseField name="_id" type="ObjectId" required>
+  Unique identifier assigned by MongoDB.
+</ResponseField>
+
+<ResponseField name="title" type="string" required>
+  Human-readable name of the template. Indexed for full-text search.
+</ResponseField>
+
+<ResponseField name="areaKey" type="string" required>
+  Short key that identifies the organisational area that owns this template (e.g. `"RH"`, `"FIN"`). Indexed. Also used as the prefix when generating document folios.
+</ResponseField>
+
+<ResponseField name="area" type="string">
+  Display name of the area (e.g. `"Recursos Humanos"`). Derived from `areaKey` and stored for convenience.
+</ResponseField>
+
+<ResponseField name="status" type="string">
+  Lifecycle state of the template. See [Status values](#status-values) below.
+</ResponseField>
+
+<ResponseField name="content" type="object">
+  The template body stored in three representations.
+
+  <Expandable title="content properties">
+    <ResponseField name="content.text" type="string">
+      Plain-text version of the template. This is the canonical form used for field interpolation when generating a `Documento`. Placeholder tokens use the `[FieldName]` syntax.
+    </ResponseField>
+
+    <ResponseField name="content.html" type="string">
+      HTML version of the template. When a `PUT` request supplies only HTML, the server converts it to plain text and stores that in `content.text`. After processing, this field is always set to an empty string.
+    </ResponseField>
+
+    <ResponseField name="content.json" type="mixed">
+      Optional rich-text JSON payload (e.g. a Tiptap/ProseMirror document). Not used during interpolation; stored for editor round-trips.
+    </ResponseField>
+  </Expandable>
+</ResponseField>
+
+<ResponseField name="letterheadRef" type="object">
+  Reference to the letterhead associated with this template.
+
+  <Expandable title="letterheadRef properties">
+    <ResponseField name="letterheadRef.id" type="string">
+      Identifier of the letterhead document. Indexed.
+    </ResponseField>
+
+    <ResponseField name="letterheadRef.areaId" type="string">
+      Area identifier to which the letterhead belongs.
+    </ResponseField>
+
+    <ResponseField name="letterheadRef.nombre" type="string">
+      Display name of the letterhead.
+    </ResponseField>
+  </Expandable>
+</ResponseField>
+
+<ResponseField name="letterheadUrl" type="string">
+  Direct URL to the letterhead image or PDF, copied to each generated `Documento`.
+</ResponseField>
+
+<ResponseField name="createdBy" type="object">
+  Audit record of the user who created the machote.
+
+  <Expandable title="createdBy properties">
+    <ResponseField name="createdBy.userId" type="string">
+      Identifier of the user.
+    </ResponseField>
+    <ResponseField name="createdBy.name" type="string">
+      Full name of the user.
+    </ResponseField>
+    <ResponseField name="createdBy.email" type="string">
+      Email address of the user.
+    </ResponseField>
+    <ResponseField name="createdBy.role" type="string">
+      Role of the user at the time of the action.
+    </ResponseField>
+  </Expandable>
+</ResponseField>
+
+<ResponseField name="updatedBy" type="object">
+  Audit record of the user who last modified the machote. Same shape as `createdBy`.
+
+  <Expandable title="updatedBy properties">
+    <ResponseField name="updatedBy.userId" type="string" />
+    <ResponseField name="updatedBy.name" type="string" />
+    <ResponseField name="updatedBy.email" type="string" />
+    <ResponseField name="updatedBy.role" type="string" />
+  </Expandable>
+</ResponseField>
+
+<ResponseField name="deactivatedBy" type="object">
+  Audit record of the user who last set the status to `inactive`. Same shape as `createdBy`. Empty object when the machote has never been deactivated.
+
+  <Expandable title="deactivatedBy properties">
+    <ResponseField name="deactivatedBy.userId" type="string" />
+    <ResponseField name="deactivatedBy.name" type="string" />
+    <ResponseField name="deactivatedBy.email" type="string" />
+    <ResponseField name="deactivatedBy.role" type="string" />
+  </Expandable>
+</ResponseField>
+
+<ResponseField name="reactivatedBy" type="object">
+  Audit record of the user who last moved the status from `inactive` back to `active`. Same shape as `createdBy`. Empty object when the machote has never been reactivated.
+
+  <Expandable title="reactivatedBy properties">
+    <ResponseField name="reactivatedBy.userId" type="string" />
+    <ResponseField name="reactivatedBy.name" type="string" />
+    <ResponseField name="reactivatedBy.email" type="string" />
+    <ResponseField name="reactivatedBy.role" type="string" />
+  </Expandable>
+</ResponseField>
+
+<ResponseField name="fechaBaja" type="date">
+  Timestamp set when the machote transitions to `inactive`. Reset to `null` on reactivation.
+</ResponseField>
+
+<ResponseField name="fechaAlta" type="date">
+  Timestamp set when the machote transitions from `inactive` back to `active`.
+</ResponseField>
+
+<ResponseField name="createdAt" type="date">
+  ISO 8601 timestamp automatically set by Mongoose when the document is first inserted. Never updated.
+</ResponseField>
+
+<ResponseField name="updatedAt" type="date">
+  ISO 8601 timestamp automatically maintained by Mongoose; updated on every `save()` or `findByIdAndUpdate()` call.
+</ResponseField>
+
+## Status values
+
+| Value | Meaning |
+|---|---|
+| `draft` | Template is being authored and is not yet available for document generation. |
+| `active` | Template is published and available for generating `Documento` records. This is the default. |
+| `inactive` | Template has been deactivated (soft-deleted). It cannot be used to create new documents until reactivated. |
+
+<Warning>
+  Attempting to create a `Documento` from a machote whose status is `inactive` returns HTTP 400.
+</Warning>
+
+<Note>
+  `DELETE /machotes/:id` performs a **logical deactivation** (sets `status` to `inactive`); it does not remove the document from the database. Use `POST /machotes/:id/reactivate` to restore it.
+</Note>
+
+## Timestamps
+
+The schema is defined with `{ timestamps: true }`. Mongoose automatically manages two fields:
+
+- **`createdAt`** — written once at insert time.
+- **`updatedAt`** — updated on every write operation.
+
+Neither field should be supplied by the caller.
+
+## fechaBaja and fechaAlta
+
+These fields record *when* status transitions happen, complementing the `deactivatedBy` / `reactivatedBy` audit objects:
+
+- **`fechaBaja`** is set to the current timestamp whenever `status` changes to `inactive` (via `PUT`, `DELETE`, or `POST /:id/deactivate`).
+- **`fechaAlta`** is set to the current timestamp whenever `status` changes from `inactive` to `active` (via `PUT` or `POST /:id/reactivate`).
+
+## Example document
+
+```json
+{
+  "_id": "664f1a2b3c4d5e6f7a8b9c0d",
+  "title": "Constancia de Empleo",
+  "areaKey": "RH",
+  "area": "Recursos Humanos",
+  "status": "active",
+  "content": {
+    "text": "Por medio de la presente se hace constar que [Nombre] ocupa el puesto de [Puesto] desde [FechaIngreso].",
+    "html": "",
+    "json": null
+  },
+  "letterheadRef": {
+    "id": "mb_001",
+    "areaId": "area_rh",
+    "nombre": "Membrete RH Institucional"
+  },
+  "letterheadUrl": "https://storage.example.com/letterheads/rh-institucional.png",
+  "createdBy": {
+    "userId": "usr_abc123",
+    "name": "María López",
+    "email": "maria.lopez@example.com",
+    "role": "administrador"
+  },
+  "updatedBy": {
+    "userId": "usr_abc123",
+    "name": "María López",
+    "email": "maria.lopez@example.com",
+    "role": "administrador"
+  },
+  "deactivatedBy": {
+    "userId": "",
+    "name": "",
+    "email": "",
+    "role": ""
+  },
+  "reactivatedBy": {
+    "userId": "",
+    "name": "",
+    "email": "",
+    "role": ""
+  },
+  "fechaBaja": null,
+  "fechaAlta": null,
+  "createdAt": "2024-06-01T10:00:00.000Z",
+  "updatedAt": "2024-06-15T14:32:00.000Z"
+}
+```

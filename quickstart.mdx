@@ -1,80 +1,238 @@
 ---
-title: "Quickstart"
-description: "Start building awesome documentation in minutes"
+title: 'Quickstart'
+description: 'Get the Machotes Guardado API running locally and make your first requests in minutes.'
 ---
 
-## Get started in three steps
+<Steps>
+  <Step title="Prerequisites">
+    Before you begin, make sure you have the following installed:
 
-Get your documentation site running locally and make your first customization.
+    - **Node.js** v18 or later
+    - **MongoDB** running locally (default: `mongodb://localhost:27017`) or a connection URI to a remote instance
+    - **Git** to clone the repository
 
-### Step 1: Set up your local environment
+    <Info>
+      The service uses MongoDB via Mongoose. The default database name is `maprise`, configurable via the `DB_NAME` environment variable.
+    </Info>
+  </Step>
 
-<AccordionGroup>
-  <Accordion icon="copy" title="Clone your docs locally">
-    During the onboarding process, you created a GitHub repository with your docs content if you didn't already have one. You can find a link to this repository in your [dashboard](https://dashboard.mintlify.com).
-    
-    To clone the repository locally so that you can make and preview changes to your docs, follow the [Cloning a repository](https://docs.github.com/en/repositories/creating-and-managing-repositories/cloning-a-repository) guide in the GitHub docs.
-  </Accordion>
-  <Accordion icon="rectangle-terminal" title="Start the preview server">
-    1. Install the Mintlify CLI: `npm i -g mint`
-    2. Navigate to your docs directory and run: `mint dev`
-    3. Open `http://localhost:3000` to see your docs live!
-    
-    <Tip>Your preview updates automatically as you edit files.</Tip>
-  </Accordion>
-</AccordionGroup>
+  <Step title="Clone the repository">
+    ```bash
+    git clone <your-repo-url> machotes-guardado
+    cd machotes-guardado
+    ```
+  </Step>
 
-### Step 2: Deploy your changes
+  <Step title="Install dependencies">
+    ```bash
+    npm install
+    ```
 
-<AccordionGroup>
-  <Accordion icon="github" title="Install our GitHub app">
-    Install the Mintlify GitHub app from your [dashboard](https://dashboard.mintlify.com/settings/organization/github-app).
-    
-    Our GitHub app automatically deploys your changes to your docs site, so you don't need to manage deployments yourself.
-</Accordion>
-<Accordion icon="palette" title="Update your site name and colors">
-    For a first change, let's update the name and colors of your docs site.
+    This installs all runtime dependencies: `express`, `mongoose`, `jsonwebtoken`, `cors`, and `dotenv`.
+  </Step>
 
-    1. Open `docs.json` in your editor.
-    2. Change the `"name"` field to your project name.
-    3. Update the `"colors"` to match your brand.
-    4. Save and see your changes instantly at `http://localhost:3000`.
+  <Step title="Configure environment variables">
+    Create a `.env` file at the project root with the following variables:
 
-    <Tip>Try changing the primary color to see an immediate difference!</Tip>
-  </Accordion>
-</AccordionGroup>
+    ```bash .env
+    PORT=5055
+    MONGODB_URI=mongodb://localhost:27017
+    DB_NAME=maprise
+    JWT_SECRET=your-secret-key
+    CORS_ORIGIN=*
+    ```
 
-### Step 3: Go live
+    | Variable | Default | Description |
+    |---|---|---|
+    | `PORT` | `5055` | Port the HTTP server listens on |
+    | `MONGODB_URI` | _(required)_ | MongoDB connection string |
+    | `DB_NAME` | `maprise` | MongoDB database name |
+    | `JWT_SECRET` | _(required)_ | Secret used to verify JWT Bearer tokens |
+    | `CORS_ORIGIN` | `*` | Value passed to the CORS `origin` option |
 
-<Accordion icon="rocket" title="Publish your docs">
-  1. Commit and push your changes.
-  2. Your docs will update and be live in moments!
-</Accordion>
+    <Warning>
+      `JWT_SECRET` must match the secret used by your authentication microservice that issues tokens. The service calls `jwt.verify(token, process.env.JWT_SECRET)` and extracts `uid`, `rol`, and `areas` from the payload. Tokens missing a `uid` field are rejected with `401`.
+    </Warning>
+  </Step>
+
+  <Step title="Start the server">
+    ```bash
+    node server.js
+    ```
+
+    On success you will see:
+
+    ```
+    Mongo conectado (db: maprise )
+    Microservice running on http://localhost:5055
+    ```
+
+    <Tip>
+      For development with automatic restarts on file changes, use `npm run dev` (requires `nodemon`).
+    </Tip>
+  </Step>
+
+  <Step title="Verify the service is healthy">
+    The `/health` endpoint requires no authentication and is the fastest way to confirm the service is up.
+
+    ```bash
+    curl http://localhost:5055/health
+    ```
+
+    Expected response:
+
+    ```json
+    { "ok": true }
+    ```
+  </Step>
+
+  <Step title="Create your first template (machote)">
+    Templates are the core resource. All subsequent documents are generated from a template's content.
+
+    The `POST /machotes` endpoint does **not** require a JWT token — authentication is only enforced on `GET` endpoints that list or retrieve templates.
+
+    The `content.text` field supports interpolation placeholders in the form `[VARIABLE_NAME]`. When a document is created from this template, each placeholder is replaced by the matching key in the `campos` object.
+
+    <CodeGroup>
+
+    ```bash Request
+    curl -X POST http://localhost:5055/machotes \
+      -H "Content-Type: application/json" \
+      -d '{
+        "title": "Oficio de Comisión",
+        "areaKey": "RRHH",
+        "area": "Recursos Humanos",
+        "status": "active",
+        "content": {
+          "text": "Por medio del presente se hace constar que [NOMBRE] queda comisionado(a) a [DESTINO] del [FECHA_INICIO] al [FECHA_FIN]."
+        },
+        "actor": {
+          "userId": "usr_001",
+          "name": "Ana López",
+          "email": "ana.lopez@example.com",
+          "role": "administrador"
+        }
+      }'
+    ```
+
+    ```json Response (201)
+    {
+      "message": "Machote creado",
+      "data": {
+        "_id": "664f1a2b3c4d5e6f7a8b9c0d",
+        "title": "Oficio de Comisión",
+        "areaKey": "RRHH",
+        "area": "Recursos Humanos",
+        "status": "active",
+        "content": {
+          "text": "Por medio del presente se hace constar que [NOMBRE] queda comisionado(a) a [DESTINO] del [FECHA_INICIO] al [FECHA_FIN].",
+          "html": "",
+          "json": null
+        },
+        "letterheadRef": { "id": "", "areaId": "", "nombre": "" },
+        "letterheadUrl": "",
+        "createdBy": {
+          "userId": "usr_001",
+          "name": "Ana López",
+          "email": "ana.lopez@example.com",
+          "role": "administrador"
+        },
+        "updatedBy": {
+          "userId": "usr_001",
+          "name": "Ana López",
+          "email": "ana.lopez@example.com",
+          "role": "administrador"
+        },
+        "createdAt": "2026-03-23T10:00:00.000Z",
+        "updatedAt": "2026-03-23T10:00:00.000Z"
+      }
+    }
+    ```
+
+    </CodeGroup>
+
+    Copy the `_id` value from the response — you will need it in the next step.
+
+    <Note>
+      Template `status` can be `draft`, `active`, or `inactive`. Only `active` templates can be used to generate documents.
+    </Note>
+  </Step>
+
+  <Step title="Generate your first document (documento)">
+    Documents are created from a template. Supply `machoteId` and a `campos` object whose keys match the placeholders in the template's `content.text`. The service automatically generates a folio in the format `AREAKEY-YEAR-NNNN` (e.g. `RRHH-2026-0001`).
+
+    <CodeGroup>
+
+    ```bash Request
+    curl -X POST http://localhost:5055/documentos \
+      -H "Content-Type: application/json" \
+      -d '{
+        "machoteId": "664f1a2b3c4d5e6f7a8b9c0d",
+        "campos": {
+          "NOMBRE": "Carlos Mendoza",
+          "DESTINO": "Ciudad de México",
+          "FECHA_INICIO": "24 de marzo de 2026",
+          "FECHA_FIN": "28 de marzo de 2026"
+        },
+        "status": "borrador",
+        "actor": {
+          "userId": "usr_042",
+          "name": "Beatriz Torres",
+          "email": "b.torres@example.com",
+          "role": "editor"
+        }
+      }'
+    ```
+
+    ```json Response (201)
+    {
+      "message": "Documento creado",
+      "data": {
+        "_id": "774a2b3c4d5e6f7a8b9c0d1e",
+        "machoteId": "664f1a2b3c4d5e6f7a8b9c0d",
+        "machoteTitle": "Oficio de Comisión",
+        "areaKey": "RRHH",
+        "area": "Recursos Humanos",
+        "folio": "RRHH-2026-0001",
+        "campos": {
+          "NOMBRE": "Carlos Mendoza",
+          "DESTINO": "Ciudad de México",
+          "FECHA_INICIO": "24 de marzo de 2026",
+          "FECHA_FIN": "28 de marzo de 2026"
+        },
+        "contenidoFinal": "Por medio del presente se hace constar que Carlos Mendoza queda comisionado(a) a Ciudad de México del 24 de marzo de 2026 al 28 de marzo de 2026.",
+        "letterheadRef": { "id": "", "areaId": "", "nombre": "" },
+        "letterheadUrl": "",
+        "status": "borrador",
+        "createdBy": {
+          "userId": "usr_042",
+          "name": "Beatriz Torres",
+          "email": "b.torres@example.com",
+          "role": "editor"
+        },
+        "createdAt": "2026-03-23T10:05:00.000Z",
+        "updatedAt": "2026-03-23T10:05:00.000Z"
+      }
+    }
+    ```
+
+    </CodeGroup>
+
+    The `contenidoFinal` field contains the fully interpolated document text. Any placeholder in the template that had no matching key in `campos` is left as-is (e.g. `[UNRESOLVED]`).
+
+    <Note>
+      Document `status` must be either `borrador` (draft) or `final`. Only documents with status `borrador` can be edited after creation. To cancel a document, send `DELETE /documentos/:id`.
+    </Note>
+  </Step>
+</Steps>
 
 ## Next steps
 
-Now that you have your docs running, explore these key features:
+Now that the service is running and you have created your first template and document, explore the rest of the API:
 
-<CardGroup cols={2}>
-
-<Card title="Write Content" icon="pen-to-square" href="/essentials/markdown">
-  Learn MDX syntax and start writing your documentation.
-</Card>
-
-<Card title="Customize style" icon="palette" href="/essentials/settings">
-  Make your docs match your brand perfectly.
-</Card>
-
-<Card title="Add code examples" icon="square-code" href="/essentials/code">
-  Include syntax-highlighted code blocks.
-</Card>
-
-<Card title="API documentation" icon="code" href="/api-reference/introduction">
-  Auto-generate API docs from OpenAPI specs.
-</Card>
-
-</CardGroup>
-
-<Note>
-  **Need help?** See our [full documentation](https://mintlify.com/docs) or join our [community](https://mintlify.com/community).
-</Note>
+- **List templates** — `GET /machotes` (requires JWT Bearer token; filters by `areas` from the token payload)
+- **My templates** — `GET /machotes/mis-machotes` (returns only templates created by the authenticated user)
+- **Deactivate a template** — `POST /machotes/:id/deactivate`
+- **Reactivate a template** — `POST /machotes/:id/reactivate`
+- **List documents** — `GET /documentos` with optional query params: `machoteId`, `areaKey`, `status`, `term`, `page`, `limit`
+- **Update a document** — `PUT /documentos/:id` (only allowed while `status` is `borrador`)
