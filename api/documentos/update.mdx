@@ -115,42 +115,36 @@ After merging campos, `contenidoFinal` is re-computed by interpolating the **cur
 The edit-lock error message includes the current status verbatim. For example, if the document is `final`, the error will read: `El documento no se puede editar porque su status es "final"`.
 </Info>
 
-<RequestExample>
+## Example requests
+
+<CodeGroup>
 
 ```bash Update campos and promote to final
-curl --request PUT \
-  --url 'http://localhost:5055/documentos/665f1a2b3c4d5e6f7a8b9c0d' \
-  --header 'Content-Type: application/json' \
-  --data '{
-  "campos": {
-    "nombre": "María Pérez"
-  },
-  "status": "final",
-  "actor": {
-    "userId": "usr_abc123",
-    "name": "Ana López",
-    "email": "ana.lopez@example.com",
-    "role": "capturista"
-  }
-}'
+curl -X PUT http://localhost:5055/documentos/665f1a2b3c4d5e6f7a8b9c0d \
+  -H "Content-Type: application/json" \
+  -d '{
+    "campos": { "nombre": "María Pérez" },
+    "status": "final",
+    "actor": {
+      "userId": "usr_abc123",
+      "name": "Ana López",
+      "email": "ana.lopez@example.com",
+      "role": "capturista"
+    }
+  }'
 ```
 
 ```bash Update campos only (keep status)
-curl --request PUT \
-  --url 'http://localhost:5055/documentos/665f1a2b3c4d5e6f7a8b9c0d' \
-  --header 'Content-Type: application/json' \
-  --data '{
-  "campos": {
-    "area_nombre": "Finanzas"
-  }
-}'
+curl -X PUT http://localhost:5055/documentos/665f1a2b3c4d5e6f7a8b9c0d \
+  -H "Content-Type: application/json" \
+  -d '{ "campos": { "area_nombre": "Finanzas" } }'
 ```
 
-</RequestExample>
+</CodeGroup>
 
-<ResponseExample>
+## Example response (200)
 
-```json 200
+```json
 {
   "message": "Documento actualizado",
   "data": {
@@ -192,17 +186,3 @@ curl --request PUT \
   }
 }
 ```
-
-```json 400 — documento not editable
-{
-  "error": "El documento no se puede editar porque su status es \"final\""
-}
-```
-
-```json 404
-{
-  "error": "Documento no encontrado"
-}
-```
-
-</ResponseExample>

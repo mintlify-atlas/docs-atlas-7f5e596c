@@ -139,23 +139,23 @@ Returns a paginated list of documentos. By default, documents with status `cance
 |--------|-------------|
 | `500`  | Internal server error. |
 
-<RequestExample>
+## Example requests
 
-```bash List all borrador documents for area RRHH
-curl --request GET \
-  --url 'http://localhost:5055/documentos?areaKey=RRHH&status=borrador&page=1&limit=20'
+<CodeGroup>
+
+```bash Filter by area and status
+curl "http://localhost:5055/documentos?areaKey=RRHH&status=borrador&page=1&limit=20"
 ```
 
 ```bash Search by folio term
-curl --request GET \
-  --url 'http://localhost:5055/documentos?term=RRHH-2026&limit=10'
+curl "http://localhost:5055/documentos?term=RRHH-2026&limit=10"
 ```
 
-</RequestExample>
+</CodeGroup>
 
-<ResponseExample>
+## Example response (200)
 
-```json 200
+```json
 {
   "items": [
     {
@@ -204,5 +204,3 @@ curl --request GET \
   }
 }
 ```
-
-</ResponseExample>

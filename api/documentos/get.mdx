@@ -102,18 +102,15 @@ Fetches a single documento by ID. Returns the full document object including cam
 | `404`  | `Documento no encontrado` | No documento exists with the given ID. |
 | `500`  | `Error interno` | Internal server error. |
 
-<RequestExample>
+## Example request
 
-```bash Get a documento by ID
-curl --request GET \
-  --url 'http://localhost:5055/documentos/665f1a2b3c4d5e6f7a8b9c0d'
+```bash
+curl http://localhost:5055/documentos/665f1a2b3c4d5e6f7a8b9c0d
 ```
 
-</RequestExample>
+## Example response (200)
 
-<ResponseExample>
-
-```json 200
+```json
 {
   "data": {
     "_id": "665f1a2b3c4d5e6f7a8b9c0d",
@@ -154,17 +151,3 @@ curl --request GET \
   }
 }
 ```
-
-```json 400
-{
-  "error": "ID inválido"
-}
-```
-
-```json 404
-{
-  "error": "Documento no encontrado"
-}
-```
-
-</ResponseExample>

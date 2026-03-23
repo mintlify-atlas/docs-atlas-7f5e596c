@@ -129,34 +129,31 @@ Folio generation uses a count-then-insert pattern. In rare concurrent scenarios 
 | `409`  | `Folio duplicado, intenta de nuevo` | A concurrent request produced the same folio. Retry the request. |
 | `500`  | `Error interno` | Internal server error. |
 
-<RequestExample>
+## Example request
 
-```bash Create a documento
-curl --request POST \
-  --url 'http://localhost:5055/documentos' \
-  --header 'Content-Type: application/json' \
-  --data '{
-  "machoteId": "665e0a1b2c3d4e5f6a7b8c9d",
-  "campos": {
-    "nombre": "Juan García",
-    "folio_solicitud": "SOL-2026-001",
-    "area_nombre": "Recursos Humanos"
-  },
-  "status": "borrador",
-  "actor": {
-    "userId": "usr_abc123",
-    "name": "Ana López",
-    "email": "ana.lopez@example.com",
-    "role": "capturista"
-  }
-}'
+```bash
+curl -X POST http://localhost:5055/documentos \
+  -H "Content-Type: application/json" \
+  -d '{
+    "machoteId": "665e0a1b2c3d4e5f6a7b8c9d",
+    "campos": {
+      "nombre": "Juan García",
+      "folio_solicitud": "SOL-2026-001",
+      "area_nombre": "Recursos Humanos"
+    },
+    "status": "borrador",
+    "actor": {
+      "userId": "usr_abc123",
+      "name": "Ana López",
+      "email": "ana.lopez@example.com",
+      "role": "capturista"
+    }
+  }'
 ```
 
-</RequestExample>
+## Example response (201)
 
-<ResponseExample>
-
-```json 201
+```json
 {
   "message": "Documento creado",
   "data": {
@@ -198,29 +195,3 @@ curl --request POST \
   }
 }
 ```
-
-```json 400 — machoteId inválido
-{
-  "error": "machoteId inválido"
-}
-```
-
-```json 400 — machote inactivo
-{
-  "error": "No se puede crear un documento de un machote inactivo"
-}
-```
-
-```json 404
-{
-  "error": "Machote no encontrado"
-}
-```
-
-```json 409
-{
-  "error": "Folio duplicado, intenta de nuevo"
-}
-```
-
-</ResponseExample>

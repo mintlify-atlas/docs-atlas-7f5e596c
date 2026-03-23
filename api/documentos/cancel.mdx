@@ -98,32 +98,32 @@ When a documento is successfully cancelled, the following fields are updated ato
 | `404`  | `Documento no encontrado` | No documento exists with the given ID. |
 | `500`  | `Error interno` | Internal server error. |
 
-<RequestExample>
+## Example requests
 
-```bash Cancel a documento
-curl --request DELETE \
-  --url 'http://localhost:5055/documentos/665f1a2b3c4d5e6f7a8b9c0d' \
-  --header 'Content-Type: application/json' \
-  --data '{
-  "actor": {
-    "userId": "usr_mgr456",
-    "name": "Carlos Mendoza",
-    "email": "carlos.mendoza@example.com",
-    "role": "supervisor"
-  }
-}'
+<CodeGroup>
+
+```bash Cancel with actor
+curl -X DELETE http://localhost:5055/documentos/665f1a2b3c4d5e6f7a8b9c0d \
+  -H "Content-Type: application/json" \
+  -d '{
+    "actor": {
+      "userId": "usr_mgr456",
+      "name": "Carlos Mendoza",
+      "email": "carlos.mendoza@example.com",
+      "role": "supervisor"
+    }
+  }'
 ```
 
 ```bash Cancel without actor (anonymous)
-curl --request DELETE \
-  --url 'http://localhost:5055/documentos/665f1a2b3c4d5e6f7a8b9c0d'
+curl -X DELETE http://localhost:5055/documentos/665f1a2b3c4d5e6f7a8b9c0d
 ```
 
-</RequestExample>
+</CodeGroup>
 
-<ResponseExample>
+## Example response (200)
 
-```json 200 — cancelled successfully
+```json
 {
   "message": "Documento cancelado",
   "data": {
@@ -170,28 +170,3 @@ curl --request DELETE \
   }
 }
 ```
-
-```json 200 — already cancelled (idempotent)
-{
-  "message": "Documento ya estaba cancelado",
-  "data": {
-    "_id": "665f1a2b3c4d5e6f7a8b9c0d",
-    "status": "cancelado",
-    "fechaCancelado": "2026-03-23T14:00:00.000Z"
-  }
-}
-```
-
-```json 400
-{
-  "error": "ID inválido"
-}
-```
-
-```json 404
-{
-  "error": "Documento no encontrado"
-}
-```
-
-</ResponseExample>

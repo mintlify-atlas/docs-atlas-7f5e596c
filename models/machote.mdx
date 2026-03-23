@@ -16,7 +16,7 @@ A **Machote** is a reusable document template. It holds the source content — i
 </ResponseField>
 
 <ResponseField name="title" type="string" required>
-  Human-readable name of the template. Indexed for full-text search.
+  Human-readable name of the template. Indexed. Used for case-insensitive regex search via the `term` query parameter.
 </ResponseField>
 
 <ResponseField name="areaKey" type="string" required>
@@ -124,7 +124,7 @@ A **Machote** is a reusable document template. It holds the source content — i
 </ResponseField>
 
 <ResponseField name="fechaBaja" type="date">
-  Timestamp set when the machote transitions to `inactive`. Reset to `null` on reactivation.
+  Timestamp set when the machote transitions to `inactive`. Not reset when the machote is reactivated — it retains the last deactivation time.
 </ResponseField>
 
 <ResponseField name="fechaAlta" type="date">
@@ -168,7 +168,7 @@ Neither field should be supplied by the caller.
 
 These fields record *when* status transitions happen, complementing the `deactivatedBy` / `reactivatedBy` audit objects:
 
-- **`fechaBaja`** is set to the current timestamp whenever `status` changes to `inactive` (via `PUT`, `DELETE`, or `POST /:id/deactivate`).
+- **`fechaBaja`** is set to the current timestamp whenever `status` changes to `inactive` (via `PUT`, `DELETE`, or `POST /:id/deactivate`). It is **not** cleared when the machote is reactivated.
 - **`fechaAlta`** is set to the current timestamp whenever `status` changes from `inactive` to `active` (via `PUT` or `POST /:id/reactivate`).
 
 ## Example document
