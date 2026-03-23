@@ -1,0 +1,97 @@
+{
+  "projectType": "api-service",
+  "projectName": "Machotes Guardado",
+  "projectDescription": "A Node.js/Express REST API microservice for managing document templates (machotes) and generating finalized documents with folio assignment, JWT authentication, and MongoDB persistence.",
+  "theme": "sequoia",
+  "primaryColor": "#2563EB",
+  "lightColor": "#EFF6FF",
+  "darkColor": "#1E3A5F",
+  "navigation": {
+    "tabs": [
+      {
+        "tab": "Documentation",
+        "groups": [
+          {
+            "group": "Get Started",
+            "pages": ["introduction", "quickstart"]
+          },
+          {
+            "group": "Guides",
+            "pages": ["guides/authentication", "guides/templates", "guides/documents", "guides/folio-generation"]
+          },
+          {
+            "group": "Data Models",
+            "pages": ["models/machote", "models/documento"]
+          }
+        ]
+      },
+      {
+        "tab": "API Reference",
+        "groups": [
+          {
+            "group": "Overview",
+            "pages": ["api/overview"]
+          },
+          {
+            "group": "Templates (Machotes)",
+            "pages": [
+              "api/machotes/list",
+              "api/machotes/my-templates",
+              "api/machotes/get",
+              "api/machotes/create",
+              "api/machotes/update",
+              "api/machotes/deactivate",
+              "api/machotes/reactivate",
+              "api/machotes/delete"
+            ]
+          },
+          {
+            "group": "Documents (Documentos)",
+            "pages": [
+              "api/documentos/list",
+              "api/documentos/get",
+              "api/documentos/create",
+              "api/documentos/update",
+              "api/documentos/cancel"
+            ]
+          },
+          {
+            "group": "Health",
+            "pages": ["api/health"]
+          }
+        ]
+      }
+    ]
+  },
+  "keyFeatures": [
+    "JWT Bearer token authentication with role-based access control (admin vs. area-restricted users)",
+    "Template (machote) management with draft/active/inactive status lifecycle",
+    "Document generation from templates with automatic folio assignment (AREA-YEAR-NNNN format)",
+    "Field interpolation: replaces [key] placeholders in template content with provided campo values",
+    "Full audit trail on every record (createdBy, updatedBy, deactivatedBy, reactivatedBy, canceladoPor)",
+    "Letterhead reference support linking templates and documents to branded headers",
+    "Paginated document listing with filtering by machoteId, areaKey, status, and folio search",
+    "Dual route aliases: /machotes and /templates serve the same endpoints"
+  ],
+  "publicApiSurface": [
+    "GET /health",
+    "GET /machotes — List templates (auth required, area-filtered)",
+    "GET /machotes/mis-machotes — List own templates (auth required)",
+    "GET /machotes/:id — Get template by ID (auth required)",
+    "POST /machotes — Create template",
+    "PUT /machotes/:id — Update template",
+    "POST /machotes/:id/deactivate — Soft-deactivate template",
+    "POST /machotes/:id/reactivate — Reactivate template",
+    "DELETE /machotes/:id — Soft-delete template (sets status inactive)",
+    "GET /templates — Alias for /machotes",
+    "GET /templates/mis-machotes — Alias for /machotes/mis-machotes",
+    "GET /templates/:id — Alias for /machotes/:id",
+    "POST /templates — Alias for POST /machotes",
+    "PUT /templates/:id — Alias for PUT /machotes/:id",
+    "GET /documentos — List documents (paginated, filterable)",
+    "GET /documentos/:id — Get document by ID",
+    "POST /documentos — Create document from template with folio",
+    "PUT /documentos/:id — Update draft document campos/status",
+    "DELETE /documentos/:id — Cancel document (soft delete)"
+  ]
+}
